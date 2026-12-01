@@ -1,3 +1,4 @@
+---
 
 <!doctype html>
 <html lang="de">
@@ -234,7 +235,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.25</div>
+    <div class="ver">Swipe-Planner · Version 2.26</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -654,7 +655,7 @@
           <p class="desc" style="margin-top:6px">Aufgaben mit späterer Deadline kommen automatisch auf Hold – sie erscheinen heute nicht. Klicke ein Projekt an (= damit starten) oder setze mit 🏁 dein Tagesziel. Danach „Session starten".${daySelInfo ? ` <b>Aktuell gefiltert:</b> ${daySelInfo}.` : ""}</p>
           <div class="group"><h3>🔥 Heute relevant (${dispPool.length})</h3>
             ${dispPool.map((r, i) => `<div class="item" style="cursor:pointer">
-              <span class="nr">${orderPos(r.id) ? `⭐${orderPos(r.id)}` : (fmt(r[F().prio]) || i + 1)}</span>
+              <span class="nr">${orderPos(r.id) ? `⭐${orderPos(r.id)}` : (i + 1)}</span>
               <span class="name" id="pick_${r.id}" style="${r.id === draft.focusId ? "font-weight:700;color:#4f46e5" : ""}${orderPos(r.id) ? "color:#4f46e5;font-weight:600" : ""}">${fmt(r[F().title])}${isHeavy(r) ? " 🐘" : ""}${r[F().geplant] ? ` <span style="font-size:11.5px;color:#7c3aed;font-weight:600">📍 ${fmtDate(r[F().geplant])}</span>` : ""}${r.id === draft.focusId ? " ← Start" : ""}${r[F().deadline] ? ` <span style="font-size:11.5px;color:${r[F().deadline] < todayISO() ? "#b91c1c;font-weight:700" : "#94a3b8"}">📅 ${fmtDate(r[F().deadline])}</span>` : ""}</span>
               <button class="endpick" data-id="${r.id}" style="border:1px solid ${endIndex === dispPool.indexOf(r) ? "#4f46e5" : "#cbd5e1"};background:${endIndex === dispPool.indexOf(r) ? "#eef2ff" : "#fff"};font-size:11px;padding:4px 8px;flex:none">🏁 ${endIndex === dispPool.indexOf(r) ? "Tagesziel" : "Bis hier"}</button>
               <button class="wdone" data-id="${r.id}" style="border:none;background:none;font-size:15px;cursor:pointer;flex:none" title="In Baserow als erledigt markieren">✓</button>
@@ -1490,6 +1491,7 @@
           </details>
           <div class="rowbtn"><button class="primary" id="btnSaveCfg">💾 Speichern</button></div>
           <div class="rowbtn"><button class="danger" id="btnResetPrios">♻️ Alle Prios zurücksetzen</button></div>
+          <div class="rowbtn"><button id="btnRenumber">🔧 Prio-Werte neu durchnummerieren (repariert kaputte Werte wie 311 oder 8111)</button></div>
           <div class="rowbtn"><button class="primary" id="btnArchive">📦 Erledigte archivieren &amp; löschen <span id="archN" style="font-weight:400"></span></button></div>
           <div class="err" id="resetErr"></div>
           <div class="err" id="setupErr">${st.setupError || ""}</div>
@@ -1625,6 +1627,43 @@
           }
           setTimeout(() => { btn.disabled = false; btn.textContent = "\u267b\ufe0f Alle Prios zur\u00fccksetzen"; }, 3000);
           };
+        };
+        document.getElementById("btnRenumber").onclick = async () => {
+          const btn = document.getElementById("btnRenumber");
+          const errEl = document.getElementById("resetErr");
+          errEl.textContent = "";
+          if (!cfg.token || !cfg.tableId) { errEl.textContent = "Bitte zuerst Token und Tabellen-ID eintragen."; return; }
+          askDialog({
+            title: "Prio-Werte neu durchnummerieren?",
+            text: "Alle offenen Aufgaben mit Prio werden ihrer aktuellen Reihenfolge nach sauber mit 1, 2, 3, ... neu nummeriert. Repariert kaputte Werte (z. B. 311, 8111) aus einem \u00e4lteren Bug. Die Reihenfolge selbst \u00e4ndert sich nicht.",
+            buttons: [{ t: "\u2705 Ja, neu nummerieren", primary: true, v: true }, { t: "Abbrechen", v: false }],
+            done: async v => {
+              if (!v) return;
+              btn.disabled = true; btn.textContent = "Nummeriere neu …";
+              let n = 0; const errs = [];
+              try {
+                const all = await loadRows();
+                const ranked = all
+                  .filter(r => !isDoneVal(r[F().done]) && r[F().prio] !== null && r[F().prio] !== undefined && r[F().prio] !== "")
+                  .sort((a, b) => (Number(a[F().prio]) || 0) - (Number(b[F().prio]) || 0));
+                for (let i = 0; i < ranked.length; i++) {
+                  const np = i + 1;
+                  if (Number(ranked[i][F().prio]) !== np) {
+                    try { await patchRow(ranked[i].id, { [F().prio]: np }); ranked[i][F().prio] = np; n++; }
+                    catch (e) { errs.push(fmt(ranked[i][F().title]) + ": " + e.message); }
+                  }
+                }
+                st.printRows = null;
+                btn.textContent = `\u2713 ${n} Prio-Wert${n === 1 ? "" : "e"} neu nummeriert`;
+                if (errs.length) errEl.textContent = "Teilweise fehlgeschlagen – " + errs.slice(0, 3).join(" · ");
+              } catch (e) {
+                errEl.textContent = "Neunummerierung fehlgeschlagen – " + e.message;
+                btn.disabled = false; btn.textContent = "\U0001f527 Prio-Werte neu durchnummerieren";
+                return;
+              }
+              setTimeout(() => { btn.disabled = false; btn.textContent = "\U0001f527 Prio-Werte neu durchnummerieren (repariert kaputte Werte wie 311 oder 8111)"; }, 4000);
+            }
+          });
         };
       }
 
