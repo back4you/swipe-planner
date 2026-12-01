@@ -99,14 +99,12 @@
       .wb-label { font-size:13.5px; font-weight:700; color:#3730a3; flex:1 1 auto; }
       @keyframes wbgear { to { transform: rotate(360deg); } }
       @keyframes wbgearR { to { transform: rotate(-360deg); } }
-      @keyframes wbbob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-4px) } }
-      @keyframes wbknit { 0%,100% { transform: rotate(-9deg) } 50% { transform: rotate(9deg) } }
       .wb-gear { display:inline-block; animation: wbgear 2.6s linear infinite; }
       .wb-gear.rev { animation: wbgearR 2s linear infinite; }
-      .wb-animal { display:inline-block; animation: wbbob 1.1s ease-in-out infinite; }
-      .wb-needle { display:inline-block; animation: wbknit .5s ease-in-out infinite; transform-origin:50% 90%; }
-      .wb-yarn { display:inline-block; animation: wbgear 1.4s linear infinite; }
-      @media (prefers-reduced-motion: reduce) { .wb-gear, .wb-animal, .wb-needle, .wb-yarn { animation: none; } }
+      .wb-gear.small { animation: wbgearR 1.4s linear infinite; }
+      @keyframes wbroll { 0% { transform: translateX(0) rotate(0) } 50% { transform: translateX(12px) rotate(180deg) } 100% { transform: translateX(0) rotate(360deg) } }
+      .wb-yarn { display:inline-block; animation: wbroll 2.4s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) { .wb-gear, .wb-yarn { animation: none; } }
       .firststep { font-size: 13px; font-weight: 600; color: #047857; background: #ecfdf5; border-left: 3px solid #10b981; padding: 6px 10px; border-radius: 0 8px 8px 0; overflow-wrap: anywhere; }
       .count { font-size: 12px; color: #94a3b8; margin-top: auto; }
       .hint-line { position: absolute; inset: 0; border-radius: 14px; pointer-events: none; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; color: #fff; opacity: 0; }
@@ -248,7 +246,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.27</div>
+    <div class="ver">Swipe-Planner · Version 2.28</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -780,14 +778,13 @@
           <div class="card" style="cursor:default">
             <div class="badge">${fmt(top[F().bereich]) || "Ohne Bereich"}</div>
             ${isHeavy(top) ? `<div class="badge heavy">\ud83d\udc18 Schwergewicht</div>` : ""}
-            <div class="workbench">
-              <span class="wb-gear" style="font-size:19px">\u2699\ufe0f</span>
-              <span class="wb-gear rev" style="font-size:13px">\u2699\ufe0f</span>
+            ${st.working ? `<div class="workbench">
+              <span class="wb-gear" style="font-size:20px">\u2699\ufe0f</span>
+              <span class="wb-gear rev" style="font-size:14px">\u2699\ufe0f</span>
+              <span class="wb-gear small" style="font-size:11px">\u2699\ufe0f</span>
               <span class="wb-label">Ich arbeite jetzt daran \u2026</span>
-              <span class="wb-animal" style="font-size:18px">\ud83d\udc39</span>
-              <span class="wb-needle" style="font-size:13px">\ud83e\udea1</span>
-              <span class="wb-yarn" style="font-size:15px">\ud83e\udda6</span>
-            </div>
+              <span class="wb-yarn" style="font-size:16px">\ud83e\udda6</span>
+            </div>` : ""}
             <div class="title" style="font-size:24px">${fmt(top[F().title])}</div>
             ${fmt(top[F().firststep]) ? `<div class="firststep">\ud83d\udc63 Erster Schritt: ${fmt(top[F().firststep])}</div>` : ""}
             ${fmt(top[F().why]) ? `<div class="why">${fmt(top[F().why])}</div>` : ""}
@@ -798,6 +795,7 @@
         <div class="buttons">
           <button id="btnSkip" style="flex:0 0 auto">⤵️ Nicht jetzt</button>
           <button class="btn-keep" id="btnDone" style="flex:1;font-weight:700">✓ Done</button>
+          <button id="btnWorkNow" style="flex:0 0 auto;font-size:13px;${st.working ? "border-color:#f59e0b;color:#92400e" : "border-color:#10b981;color:#047857"}">${st.working ? "⏸ Pause" : "▶️ Ich arbeite jetzt daran"}</button>
         </div>
         <div class="panel" style="margin-top:14px"><h3 style="font-size:11px;text-transform:uppercase;color:#64748b;margin:0 0 6px">Heutige Session – antippen zum Fokussieren</h3>
           ${s.planIds.map(id => pool.find(r => r.id === id)).filter(Boolean).map(r => {
@@ -848,6 +846,7 @@
             else celebrate(1700, () => renderWorkMode());
           } catch (e) { btn.disabled = false; btn.textContent = "✓ Done"; askDialog({ title: "Speichern fehlgeschlagen", text: e.message }); }
         };
+        document.getElementById("btnWorkNow").onclick = () => { st.working = !st.working; renderWorkSession(pool); };
         document.getElementById("btnSkip").onclick = () => {
           const remaining = plan.filter(r => r.id !== s.focusId);
           if (remaining.length) { s.focusId = remaining[0].id; renderWorkSession(pool); }
