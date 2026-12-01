@@ -94,6 +94,19 @@
       .qnr { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 999px; background: #4f46e5; color: #fff; font-size: 11px; font-weight: 700; }
       @media (max-width: 480px) { .quads { grid-template-columns: 1fr; } .qscroll { max-height: 130px; } }
       .carddue { align-self: flex-start; font-size: 12px; font-weight: 700; white-space: nowrap; }
+      /* ---------- Werkstatt-Animation auf der Arbeits-Karte ---------- */
+      .workbench { display:flex; align-items:center; gap:9px; background:#eef2ff; border:1px solid #e0e7ff; border-radius:10px; padding:8px 12px; margin:2px 0 6px; flex-wrap:wrap; }
+      .wb-label { font-size:13.5px; font-weight:700; color:#3730a3; flex:1 1 auto; }
+      @keyframes wbgear { to { transform: rotate(360deg); } }
+      @keyframes wbgearR { to { transform: rotate(-360deg); } }
+      @keyframes wbbob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-4px) } }
+      @keyframes wbknit { 0%,100% { transform: rotate(-9deg) } 50% { transform: rotate(9deg) } }
+      .wb-gear { display:inline-block; animation: wbgear 2.6s linear infinite; }
+      .wb-gear.rev { animation: wbgearR 2s linear infinite; }
+      .wb-animal { display:inline-block; animation: wbbob 1.1s ease-in-out infinite; }
+      .wb-needle { display:inline-block; animation: wbknit .5s ease-in-out infinite; transform-origin:50% 90%; }
+      .wb-yarn { display:inline-block; animation: wbgear 1.4s linear infinite; }
+      @media (prefers-reduced-motion: reduce) { .wb-gear, .wb-animal, .wb-needle, .wb-yarn { animation: none; } }
       .firststep { font-size: 13px; font-weight: 600; color: #047857; background: #ecfdf5; border-left: 3px solid #10b981; padding: 6px 10px; border-radius: 0 8px 8px 0; overflow-wrap: anywhere; }
       .count { font-size: 12px; color: #94a3b8; margin-top: auto; }
       .hint-line { position: absolute; inset: 0; border-radius: 14px; pointer-events: none; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; color: #fff; opacity: 0; }
@@ -235,7 +248,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.26</div>
+    <div class="ver">Swipe-Planner · Version 2.27</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -767,6 +780,14 @@
           <div class="card" style="cursor:default">
             <div class="badge">${fmt(top[F().bereich]) || "Ohne Bereich"}</div>
             ${isHeavy(top) ? `<div class="badge heavy">\ud83d\udc18 Schwergewicht</div>` : ""}
+            <div class="workbench">
+              <span class="wb-gear" style="font-size:19px">\u2699\ufe0f</span>
+              <span class="wb-gear rev" style="font-size:13px">\u2699\ufe0f</span>
+              <span class="wb-label">Ich arbeite jetzt daran \u2026</span>
+              <span class="wb-animal" style="font-size:18px">\ud83d\udc39</span>
+              <span class="wb-needle" style="font-size:13px">\ud83e\udea1</span>
+              <span class="wb-yarn" style="font-size:15px">\ud83e\udda6</span>
+            </div>
             <div class="title" style="font-size:24px">${fmt(top[F().title])}</div>
             ${fmt(top[F().firststep]) ? `<div class="firststep">\ud83d\udc63 Erster Schritt: ${fmt(top[F().firststep])}</div>` : ""}
             ${fmt(top[F().why]) ? `<div class="why">${fmt(top[F().why])}</div>` : ""}
