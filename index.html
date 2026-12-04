@@ -239,7 +239,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.30</div>
+    <div class="ver">Swipe-Planner · Version 2.31</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -339,12 +339,12 @@
       const fmtDayShort = iso => { const [y, m, d] = iso.split("-"); return `${Number(d)}.${Number(m)}.${y.slice(-2)}`; };
       const titleWithGeplant = (title, iso) => iso ? stripDateSuffix(title) + " (" + fmtDayShort(iso) + ")" : stripDateSuffix(title);
       // Wiederkehrende Aufgabe abgehakt → fragen, ob nochmal anlegen (Duplikat erst bei "Ja")
-      async function askRecurringNext(r, then) {
+      async function askRecurringNext(r, then, question) {
         if (!isRecurring(r)) { if (then) then(); return; }
         intakeChrome();
         app.innerHTML = `<div class="panel">
           <h2>🔁 „${fmt(r[F().title])}" ist wiederkehrend</h2>
-          <p class="desc">Nochmal anlegen?</p>
+          <p class="desc">${question || "Nochmal anlegen?"}</p>
           <label style="font-size:12px;color:#475569">📍 Geplant am (optional)</label>
           <input type="date" id="rcGp" value="${fmt(r[F().geplant]) || ""}" style="max-width:200px" />
           <div class="rowbtn" style="margin-top:10px">
@@ -1844,6 +1844,7 @@
               if (v === null) { render(); return; }
               st.r1[id] = v; st.r1Hist.push(id);
               if (v === "done") celebrate(1600, () => askRecurringNext(p, next1));
+              else if (v === "out" && isRecurring(p)) askRecurringNext(p, next1, "Das war eine wiederkehrende, willst du eine neue machen?");
               else next1();
             }
           }),
@@ -1932,6 +1933,7 @@
           done: v => {
             if (!v) return;
             st.r1[r.id] = "out";
+            if (isRecurring(r)) { askRecurringNext(r, () => { st.ddE.i++; renderDeadlines(); }, "Das war eine wiederkehrende, willst du eine neue machen?"); return; }
             st.ddE.i++; renderDeadlines();
           }
         });
