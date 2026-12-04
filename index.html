@@ -239,7 +239,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.31</div>
+    <div class="ver">Swipe-Planner · Version 2.32</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -359,7 +359,22 @@
           const gp = document.getElementById("rcGp").value || "";
           const body = { [F().title]: titleWithGeplant(fmt(r[F().title]), gp), [F().bereich]: r[F().bereich] || null, [F().why]: r[F().why] || null, [F().recurring]: true };
           if (gp) body[F().geplant] = gp;
-          try { await api("POST", "/api/database/rows/table/" + cfg.tableId + "/?user_field_names=true", body); st.printRows = null; if (then) then(); }
+          try {
+            const res = await api("POST", "/api/database/rows/table/" + cfg.tableId + "/?user_field_names=true", body);
+            st.printRows = null;
+            if (res && res.id) {
+              markKnown([res]);
+              if (!isDoneVal(res[F().done])) {
+                if (!st.rows.some(x => x.id === res.id)) st.rows.push(res);
+                if (Array.isArray(st.r1Queue)) st.r1Queue.push(res.id);
+                else if (Array.isArray(st.r2Queue)) { st.r1 = st.r1 || {}; st.r1[res.id] = "keep"; st.r2Queue.push(res.id); if (st.r2Total) st.r2Total++; }
+                else if (st.ddE) { st.r1 = st.r1 || {}; st.r1[res.id] = "keep"; }
+                if (st.intake && Array.isArray(st.intake.queue) && !st.intake.queue.some(q => q.id === res.id)) st.intake.queue.push(res);
+                if (st.intake && Array.isArray(st.intake.all) && !st.intake.all.some(x => x.id === res.id)) st.intake.all.push(res);
+              }
+            }
+            if (then) then();
+          }
           catch (e) { document.getElementById("rcErr").textContent = "Anlegen fehlgeschlagen – " + e.message; btn.disabled = false; }
         };
       }
@@ -1127,6 +1142,8 @@
         document.getElementById("btnIgnore").onclick = () => thenFn(all);
       }
       function continueRitual(all) {
+        const seenIds = new Set(all.map(r => r.id));
+        (st.rows || []).forEach(r => { if (!seenIds.has(r.id) && !isDoneVal(r[F().done])) all.push(r); });   // 2.32: neu angelegte Recurring-Tasks mitnehmen
         st.rows = all.filter(r => !isDoneVal(r[F().done]));
         st.view = null; st.step = 1; stepsEl.style.display = ""; render();
       }
