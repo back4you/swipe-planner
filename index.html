@@ -239,7 +239,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.32</div>
+    <div class="ver">Swipe-Planner · Version 2.33</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1700,6 +1700,7 @@
         // Erst das WAS, dann pro Woche abhaken
         const cats = [
           { key: "cal",    emo: "🗓️", t: "Kalender öffnen", d: `Öffne deinen Kalender für ${weeksTxt(weeksOfHorizon())}.`, single: true },
+          { key: "puffer", emo: "⏰️", t: "Losfahren mit Puffer eingetragen", d: "Habe alle Termine in den Kalender eingetragen, wann ich los muss, um mit Puffer irgendwo anzukommen.", single: true },
           { key: "relax1", emo: "😌", t: "Entspannung #1", d: "Plane dir ein Ding ein, das du einfach nur für deine Entspannung machst – in jeder Woche." },
           { key: "relax2", emo: "🛁", t: "Entspannung #2", d: "Plane dir ein zweites Ding ein, das du nur für deine Entspannung machst – in jeder Woche." },
           { key: "fun",    emo: "🎉", t: "Spaß – nur für dich", d: "Plane dir eine Sache ein, die du einfach zum Spaß machst – nur für dich, in jeder Woche." },
