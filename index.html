@@ -239,7 +239,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.33</div>
+    <div class="ver">Swipe-Planner · Version 2.34</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -783,7 +783,7 @@
         const top = plan.find(r => r.id === s.focusId);
         const total = s.planIds.length, done = s.doneIds.length;
         app.innerHTML = `<div class="card-area auto">
-          <div class="card" style="cursor:default">
+          <div class="card" id="wcard" style="cursor:grab">
             <div class="badge">${fmt(top[F().bereich]) || "Ohne Bereich"}</div>
             ${isHeavy(top) ? `<div class="badge heavy">\ud83d\udc18 Schwergewicht</div>` : ""}
             <div class="workbench">
@@ -853,6 +853,17 @@
           } catch (e) { btn.disabled = false; btn.textContent = "✓ Done"; askDialog({ title: "Speichern fehlgeschlagen", text: e.message }); }
         };
         document.getElementById("btnWorkNow").onclick = () => { st.working = !st.working; renderWorkSession(pool); };
+        const wcard = document.getElementById("wcard");
+        let wsx = 0, wsy = 0, wdrag = false;
+        const wStart = (x, y, tgt) => { if (tgt && tgt.closest && (tgt.closest("button") || tgt.closest("input"))) return; wsx = x; wsy = y; wdrag = true; wcard.classList.add("dragging"); };
+        const wMove = (x, y) => { if (!wdrag) return; const dx = x - wsx, dy = y - wsy; wcard.style.transform = `translate(${dx}px,${dy}px) rotate(${dx / 20}deg)`; wcard.style.outline = dx > 50 ? "3px solid #10b981" : ""; wcard.style.outlineOffset = "2px"; };
+        const wEnd = () => { if (!wdrag) return; wdrag = false; wcard.classList.remove("dragging"); const dx = parseFloat((wcard.style.transform.match(/translate\(([-\d.]+)px/) || [0, 0])[1]) || 0; wcard.style.transform = ""; wcard.style.outline = ""; if (dx > 80) document.getElementById("btnDone").onclick(); };
+        wcard.addEventListener("mousedown", e => { e.preventDefault(); wStart(e.clientX, e.clientY, e.target); });
+        window.addEventListener("mousemove", e => wMove(e.clientX, e.clientY));
+        window.addEventListener("mouseup", wEnd);
+        wcard.addEventListener("touchstart", e => wStart(e.touches[0].clientX, e.touches[0].clientY, e.target), { passive: true });
+        wcard.addEventListener("touchmove", e => wMove(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+        wcard.addEventListener("touchend", wEnd);
         document.getElementById("btnSkip").onclick = () => {
           const remaining = plan.filter(r => r.id !== s.focusId);
           if (remaining.length) { st.working = false; s.focusId = remaining[0].id; renderWorkSession(pool); }
