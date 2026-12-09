@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="740" viewBox="0 0 390 740" font-family="Segoe UI, Roboto, -apple-system, sans-serif">
+  <rect width="390" height="740" rx="18" fill="#f8fafc"/>
+  <!-- question -->
+  <text x="195" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="#475569">Willst du diese Aufgabe denn generell noch erledigen?</text>
+  <!-- progress -->
+  <g>
+    <text x="20" y="70" font-size="11.5" fill="#64748b">8 von 23 erledigt</text>
+    <text x="370" y="70" text-anchor="end" font-size="11.5" fill="#64748b">Montags-Ritual</text>
+    <rect x="20" y="78" width="163" height="7" rx="3.5" fill="#e0e7ff"/><rect x="20" y="78" width="60" height="7" rx="3.5" fill="#4f46e5"/>
+    <rect x="188" y="78" width="90" height="7" rx="3.5" fill="#e0e7ff"/><rect x="188" y="78" width="31" height="7" rx="3.5" fill="#4f46e5"/>
+    <rect x="283" y="78" width="87" height="7" rx="3.5" fill="#e0e7ff"/>
+  </g>
+  <!-- card -->
+  <g>
+    <rect x="20" y="100" width="350" height="330" rx="14" fill="#fff" stroke="#cbd5e1" filter="drop-shadow(0 8px 12px rgba(15,23,42,.08))"/>
+    <rect x="38" y="118" width="86" height="20" rx="10" fill="#e0e7ff"/>
+    <text x="81" y="132" text-anchor="middle" font-size="11" font-weight="700" fill="#3730a3">HAUSHALT</text>
+    <rect x="130" y="118" width="150" height="20" rx="10" fill="#fef3c7"/>
+    <text x="205" y="132" text-anchor="middle" font-size="11" font-weight="700" fill="#92400e">🐘 SCHWERGEWICHT</text>
+    <text x="38" y="180" font-size="20" font-weight="700" fill="#0f172a">Kleiderschrank ausmisten</text>
+    <rect x="38" y="196" width="292" height="34" rx="8" fill="#ecfdf5"/>
+    <rect x="38" y="196" width="3" height="34" fill="#10b981"/>
+    <text x="50" y="217" font-size="12.5" font-weight="600" fill="#047857">👟 Erster Schritt: 10 Minuten, nur eine Schublade</text>
+    <text x="38" y="258" font-size="13.5" fill="#475569">Weil ich mich jeden Morgen ärgere, dass nichts</text>
+    <text x="38" y="276" font-size="13.5" fill="#475569">passt, und die Kleidung spenden könnte.</text>
+    <text x="38" y="410" font-size="12" fill="#94a3b8">15 verbleibend</text>
+  </g>
+  <!-- hint lines -->
+  <g opacity="0.92">
+    <rect x="20" y="376" width="350" height="30" rx="8" fill="#ef4444" opacity="0.85"/>
+    <text x="55" y="395" font-size="13" font-weight="700" fill="#fff">✖ NICHT DRAN – OPTIONEN ÖFFNEN SICH</text>
+  </g>
+  <!-- buttons -->
+  <g>
+    <rect x="20" y="450" width="60" height="48" rx="8" fill="#fff" stroke="#cbd5e1"/>
+    <text x="50" y="480" text-anchor="middle" font-size="16">↩️</text>
+    <rect x="90" y="450" width="130" height="48" rx="8" fill="#fff" stroke="#a7f3d0"/>
+    <text x="155" y="479" text-anchor="middle" font-size="12" fill="#047857">📅 Datum setzen</text>
+    <rect x="230" y="450" width="140" height="48" rx="8" fill="#fff" stroke="#cbd5e1"/>
+    <text x="300" y="479" text-anchor="middle" font-size="12" fill="#0f172a">✏️ Umbenennen</text>
+  </g>
+  <!-- next preview card -->
+  <g>
+    <rect x="30" y="530" width="330" height="90" rx="14" fill="#fff" stroke="#e2e8f0" opacity="0.55"/>
+    <rect x="48" y="546" width="70" height="18" rx="9" fill="#e0e7ff"/>
+    <text x="48" y="585" font-size="15" font-weight="600" fill="#64748b">Steuererklärung vorbereiten …</text>
+  </g>
+  <text x="195" y="700" text-anchor="middle" font-size="12" fill="#94a3b8">Nach links wischen: Optionen · Nach rechts: noch aktuell</text>
+</svg>
