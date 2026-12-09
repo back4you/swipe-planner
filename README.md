@@ -3,13 +3,13 @@
 A single-file HTML app for weekly and daily planning with swipe gestures, connected to a [Baserow](https://baserow.io) table. No install, no backend, no account: just one `index.html` file plus your own Baserow database. Your tasks and your token stay on your device.
 
 <p>
-  <img src="screenshots/start.svg" width="270" alt="Home screen" />
+  <img src="screenshots/start.png" width="270" alt="Home screen" />
+  <img src="screenshots/advent.png" width="270" alt="Advent calendar" />
   <img src="screenshots/swipe.svg" width="270" alt="Swipe card" />
   <img src="screenshots/work.svg" width="270" alt="Work session" />
-  <img src="screenshots/advent.svg" width="270" alt="Advent calendar" />
 </p>
 
-*(Screenshots are design mockups of the app screens; UI language is German.)*
+*(Real screenshots for the home screen and the advent calendar; the swipe-card and work-session images are design mockups. UI language is German.)*
 
 ## What it does
 
