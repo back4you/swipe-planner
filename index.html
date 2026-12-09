@@ -98,6 +98,33 @@
       .wb-label { font-size:13.5px; font-weight:700; color:#3730a3; flex:1 1 auto; }
       .wb-gif { height: 84px; max-width: 100%; border-radius: 8px; display: block; object-fit: contain; }
       #btnWorkNow:focus, #btnWorkNow:focus-visible { outline: none; box-shadow: none; }
+      /* Adventskalender */
+      .advent { position: relative; overflow: hidden; background: linear-gradient(160deg, #0f172a 0%, #14532d 55%, #7f1d1d 100%); border: none; color: #fff; }
+      .advent h2 { color: #fff; }
+      .advent .desc { color: #e2e8f0; }
+      .advent .rowbtn button { background: rgba(255,255,255,.92); }
+      .adv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; position: relative; z-index: 1; }
+      .door { aspect-ratio: 1 / 1.15; border-radius: 10px; background: linear-gradient(145deg, #dc2626, #991b1b); border: 2px solid #fbbf24; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 800; cursor: pointer; position: relative; box-shadow: 0 2px 6px rgba(0,0,0,.35); transition: transform .15s; }
+      .door:hover { transform: scale(1.05); }
+      .door.todaypulse { animation: advglow 1.4s ease-in-out infinite; }
+      .door.locked { background: linear-gradient(145deg, #334155, #1e293b); border-color: #64748b; cursor: default; opacity: .75; }
+      .door.locked .d-num { font-size: 14px; }
+      .door.locked:hover { transform: none; }
+      .d-num { text-shadow: 0 1px 3px rgba(0,0,0,.4); }
+      .d-lock { position: absolute; bottom: 4px; right: 7px; font-size: 12px; }
+      .door.open { background: linear-gradient(145deg, #10b981, #065f46); border-color: #fde68a; cursor: default; padding: 8px; }
+      .door.open:hover { transform: none; }
+      .door-in { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; }
+      .d-emo { font-size: 26px; animation: advbob 1.6s ease-in-out infinite; }
+      .d-title { font-size: 10.5px; line-height: 1.25; text-align: center; font-weight: 600; }
+      .door-in.done .d-title { text-decoration: line-through; opacity: .9; }
+      .adv-done { font-size: 11px; padding: 4px 8px; border-radius: 7px; border: 1.5px solid #fbbf24; background: #fff; color: #92400e; font-weight: 700; cursor: pointer; }
+      .advent-snow { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+      .snow { position: absolute; top: -14px; animation: snowfall linear infinite; }
+      @keyframes advglow { 0%, 100% { box-shadow: 0 0 0 0 rgba(251,191,36,0); } 50% { box-shadow: 0 0 14px 3px rgba(251,191,36,.75); } }
+      @keyframes advbob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-4px) rotate(4deg); } }
+      @keyframes snowfall { to { transform: translateY(620px); } }
+      @media (prefers-reduced-motion: reduce) { .snow, .d-emo, .door.todaypulse { animation: none; } }
       .firststep { font-size: 13px; font-weight: 600; color: #047857; background: #ecfdf5; border-left: 3px solid #10b981; padding: 6px 10px; border-radius: 0 8px 8px 0; overflow-wrap: anywhere; }
       .count { font-size: 12px; color: #94a3b8; margin-top: auto; }
       .hint-line { position: absolute; inset: 0; border-radius: 14px; pointer-events: none; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; color: #fff; opacity: 0; }
@@ -239,7 +266,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.34</div>
+    <div class="ver">Swipe-Planner · Version 2.35</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -251,7 +278,7 @@
         tableUrl: "",            // Web-URL der Tabelle, z. B. https://baserow.io/database/123/table/456/...
         horizon: "",             // Planungshorizont als Datum („plane bis Tag X"), wird beim Ritualstart abgefragt
         weeks: 2,                // nur noch Fallback, solange kein horizon gesetzt ist
-        fields: { title: "Projekt", bereich: "Lebensbereich", why: "Warum wichtig", status: "Status", deadline: "Deadline (hart)", prio: "Prio", done: "Done", tagesprio: "Tagesprio", firststep: "Erster Schritt", schwergewicht: "Schwergewicht", geplant: "Geplant am", recurring: "Recurring", donedate: "Done-Datum" }
+        fields: { title: "Projekt", bereich: "Lebensbereich", why: "Warum wichtig", status: "Status", deadline: "Deadline (hart)", prio: "Prio", done: "Done", tagesprio: "Tagesprio", firststep: "Erster Schritt", schwergewicht: "Schwergewicht", geplant: "Geplant am", recurring: "Recurring", weg: "Weg damit", orts: "Ortsunabhängig", donedate: "Done-Datum" }
       };
       let cfg = { ...defaults };
       try { const s = localStorage.getItem(CFG_KEY); if (s) cfg = { ...defaults, ...JSON.parse(s), fields: { ...defaults.fields, ...(JSON.parse(s).fields || {}) } }; } catch (e) {}
@@ -334,6 +361,8 @@
       const isHeavy = r => { const v = r[F().schwergewicht]; return v === true || v === "true" || v === "TRUE" || v === 1 || v === "1"; };
       const addDaysISO = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
       const isRecurring = r => { const v = r[F().recurring]; return v === true || v === "true" || v === "TRUE" || v === 1 || v === "1"; };
+      const isWeg = r => { const v = r[F().weg]; return v === true || v === "true" || v === "TRUE" || v === 1 || v === "1"; };
+      const isOrts = r => { const v = r[F().orts]; return v === true || v === "true" || v === "TRUE" || v === 1 || v === "1"; };
       // Titel-Suffix "(TT.MM.JJ)" fuer Geplant-Datum: altes Suffix ersetzen, neues dranhaengen
       const stripDateSuffix = t => (t || "").replace(/\s*\(\d{1,2}\.\d{1,2}\.(\d{2,4})?\)\s*$/, "").trim();
       const fmtDayShort = iso => { const [y, m, d] = iso.split("-"); return `${Number(d)}.${Number(m)}.${y.slice(-2)}`; };
@@ -874,6 +903,7 @@
         updateHomebar();
         if (st.view === "start") { renderStart(); return; }
         if (st.view === "print") { renderPrint(); return; }
+        if (st.view === "advent") { renderAdvent(); return; }
         stepsEl.style.display = (st.step === 0 || st.mode === "work") ? "none" : "";
         renderSteps();
         ({ 0: renderSetup, 1: renderWellbeing, 2: renderDedupe, 3: renderR1, 4: renderDeadlines, 5: renderR2, 6: renderTournament, 7: renderPush })[st.step]();
@@ -902,6 +932,10 @@
             <div class="emo">⚡</div>
             <div><div class="t">Direkt Arbeits-Session starten</div><div class="d">Braucht eine gespeicherte Prio oder Tages-Reihenfolge</div></div>
           </div>
+          ${new Date().getMonth() === 11 ? `<div class="startcard" id="scAdvent">
+            <div class="emo">🎄</div>
+            <div><div class="t">Adventskalender</div><div class="d">Unliebsame Aufgaben, die nicht mit ins neue Jahr sollen</div></div>
+          </div>` : ""}
           <div class="startrow2">
             <div class="startcard small" id="scPrint">
               <div class="emo">🖨️</div>
@@ -916,6 +950,7 @@
         document.getElementById("scPlan").onclick = startRitual;
         document.getElementById("scPlanDay").onclick = () => { st.session = null; st.sessionDraft = null; st.wt = null; st.daySwipe = null; st.wtAsked = false; enterWork(); };
         document.getElementById("scDirect").onclick = startDirectSession;
+        const scAdv = document.getElementById("scAdvent"); if (scAdv) scAdv.onclick = async () => { st.view = "advent"; try { st.adventRows = (await loadRows(false)).filter(r => !isDoneVal(r[F().done])); } catch (e) { st.adventRows = []; } render(); };
         document.getElementById("scPrint").onclick = () => { st.view = "print"; render(); };
         document.getElementById("scSetup").onclick = () => { st.view = null; render(); };
         checkNewTasks();
@@ -956,6 +991,70 @@
 
       // ---------- Neue Aufgaben einsortieren (Intake-Flow) ----------
       // Pro neuer Aufgabe: 1) Due Date, 2) Stelle in der Prio-Liste; danach: Tages-Prio beibehalten oder neu?
+      // ---------- Adventskalender (Dezember): unliebsame "Weg damit"-Tasks Türchen für Türchen erledigen ----------
+      const ADV_KEY = () => "swipe-planner-advent-" + new Date().getFullYear();
+      const loadAdvent = () => { try { return JSON.parse(localStorage.getItem(ADV_KEY()) || "{}"); } catch (e) { return {}; } };
+      const saveAdvent = a => { try { localStorage.setItem(ADV_KEY(), JSON.stringify(a)); } catch (e) {} };
+      async function renderAdvent() {
+        stepsEl.style.display = "none";
+        const now = new Date();
+        if (now.getMonth() !== 11 || !cfg.token || !cfg.tableId) { st.view = "start"; render(); return; }   // nur im Dezember (später ggf. erweiterbar)
+        const todayD = now.getDate();
+        const adv = loadAdvent();
+        app.innerHTML = `<div class="panel advent">
+          <h2>🎄 Adventskalender · Weg damit!</h2>
+          <p class="desc">Ein Türchen pro Tag: unliebsame Aufgaben, die du nicht mit ins neue Jahr nehmen willst.</p>
+          <div class="adv-grid">
+            ${Array.from({ length: 31 - 9 + 1 }, (_, i) => 9 + i).map(d => {
+              const o = adv[d];
+              const cls = "door" + (o ? " open" : (d <= todayD ? (d === todayD ? " todaypulse" : "") : " locked"));
+              return `<div class="${cls}" data-day="${d}">
+                ${o ? `<div class="door-in ${o.done ? "done" : ""}">
+                        <div class="d-emo">${o.done ? "🎁" : "🔔"}</div>
+                        <div class="d-title">${o.title}${o.done ? " ✓" : ""}</div>
+                        ${o.done ? "" : `<button class="adv-done" data-day="${d}">✓ Erledigt</button>`}
+                      </div>`
+                     : `<div class="d-num">${d}</div>${d <= todayD ? "" : `<div class="d-lock">🔒</div>`}`}
+              </div>`;
+            }).join("")}
+          </div>
+          <div class="advent-snow" aria-hidden="true"></div>
+          <div class="rowbtn" style="margin-top:12px"><button onclick="toHome()">🏠 Startseite</button></div>
+          <div class="err" id="advErr"></div>
+        </div>`;
+        const snow = document.querySelector(".advent-snow");
+        if (snow) for (let i = 0; i < 18; i++) { const f = document.createElement("div"); f.className = "snow"; f.textContent = "❄"; f.style.left = (Math.random() * 100) + "%"; f.style.animationDuration = (5 + Math.random() * 7) + "s"; f.style.animationDelay = (Math.random() * 6) + "s"; f.style.fontSize = (8 + Math.random() * 10) + "px"; snow.appendChild(f); }
+        const pickTask = (d, away) => {
+          const usedIds = Object.values(adv).map(x => x.taskId);
+          const pool = st.adventRows.filter(r => isWeg(r) && !isDoneVal(r[F().done]) && !usedIds.includes(r.id));
+          if (!pool.length) { askDialog({ title: "📦 Keine Türchen mehr", text: "Es sind keine \"Weg damit\"-Aufgaben (mehr) übrig. Genieß den Advent!", buttons: [{ t: "Schön!", primary: true, v: true }] }); return; }
+          let cand = away ? pool.filter(isOrts) : pool.filter(r => !isOrts(r));
+          if (!cand.length) cand = pool;   // Fallback: dann eben ortsungebunden
+          const t = cand[Math.floor(Math.random() * cand.length)];
+          adv[d] = { taskId: t.id, title: fmt(t[F().title]), done: false };
+          saveAdvent(adv);
+          confettiBurst(() => renderAdvent());
+        };
+        document.querySelectorAll(".door:not(.locked):not(.open)").forEach(dl => dl.onclick = () => {
+          const d = Number(dl.dataset.day);
+          askDialog({
+            title: `Türchen ${d} öffnen`,
+            text: "Bist du zu Hause?",
+            buttons: [{ t: "🏠 Ja, zu Hause", primary: true, v: "home" }, { t: "🚗 Nein, unterwegs", v: "away" }],
+            done: v => pickTask(d, v === "away")
+          });
+        });
+        document.querySelectorAll(".adv-done").forEach(b => b.onclick = async () => {
+          const d = Number(b.dataset.day);
+          const o = adv[d]; if (!o) return;
+          b.disabled = true; b.textContent = "…";
+          try { await patchRow(o.taskId, donePatch()); st.printRows = null; st.adventRows = st.adventRows.filter(r => r.id !== o.taskId); }
+          catch (e) { document.getElementById("advErr").textContent = "Speichern fehlgeschlagen – " + e.message; b.disabled = false; b.textContent = "✓ Erledigt"; return; }
+          o.done = true; saveAdvent(adv);
+          confettiBurst(() => renderAdvent());
+        });
+      }
+
       function startIntake(fresh, all, then) {
         if (!fresh || !fresh.length) { if (then) then(all); else enterWork(); return; }
         st.intake = { queue: fresh.slice(), all: all || [], i: 0, prioKeep: false, then: then || null };
@@ -1526,6 +1625,8 @@
               <div><label>Schwergewicht (Checkbox)</label><input id="fSw" type="text" value="${F().schwergewicht}" /></div>
               <div><label>Geplant am (Datum)</label><input id="fGp" type="text" value="${F().geplant}" /></div>
               <div><label>Recurring (Checkbox)</label><input id="fRc" type="text" value="${F().recurring}" /></div>
+              <div><label>Weg damit (Checkbox)</label><input id="fWg" type="text" value="${F().weg}" /></div>
+              <div><label>Ortsunabhängig (Checkbox)</label><input id="fOrts" type="text" value="${F().orts}" /></div>
             </div>
           </details>
           <div class="rowbtn"><button class="primary" id="btnSaveCfg">💾 Speichern</button></div>
@@ -1553,7 +1654,7 @@
           if (cfg.tableUrl && !cfg.tableId) {
             const m2 = cfg.tableUrl.match(/\/table\/(\d+)/); if (m2) cfg.tableId = m2[1];
           }
-          ["Title:title", "Bereich:bereich", "Why:why", "Status:status", "Dd:deadline", "Prio:prio", "Done:done", "Dd2:donedate", "Tp:tagesprio", "Fs:firststep", "Sw:schwergewicht", "Gp:geplant", "Rc:recurring"].forEach(p2 => {
+          ["Title:title", "Bereich:bereich", "Why:why", "Status:status", "Dd:deadline", "Prio:prio", "Done:done", "Dd2:donedate", "Tp:tagesprio", "Fs:firststep", "Sw:schwergewicht", "Gp:geplant", "Rc:recurring", "Wg:weg", "Orts:orts"].forEach(p2 => {
             const [id, key] = p2.split(":"); cfg.fields[key] = document.getElementById("f" + id).value.trim();
           });
           saveCfg();
