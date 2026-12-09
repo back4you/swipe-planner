@@ -266,7 +266,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.35</div>
+    <div class="ver">Swipe-Planner · Version 2.36</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1019,7 +1019,10 @@
             }).join("")}
           </div>
           <div class="advent-snow" aria-hidden="true"></div>
-          <div class="rowbtn" style="margin-top:12px"><button onclick="toHome()">🏠 Startseite</button></div>
+          <div class="rowbtn" style="margin-top:12px">
+            <button id="btnAdvSwipe">🎯 „Weg damit?“ – Aufgaben swipen</button>
+            <button onclick="toHome()">🏠 Startseite</button>
+          </div>
           <div class="err" id="advErr"></div>
         </div>`;
         const snow = document.querySelector(".advent-snow");
@@ -1053,6 +1056,100 @@
           o.done = true; saveAdvent(adv);
           confettiBurst(() => renderAdvent());
         });
+        document.getElementById("btnAdvSwipe").onclick = () => startAdventSwipe();
+      }
+
+      // ---------- Advent: "Weg damit?" per Swipe erfassen (1. Weg damit? · 2. Zu Hause noetig?) ----------
+      function startAdventSwipe() {
+        const rows = (st.adventRows || []).filter(r => !isDoneVal(r[F().done]));
+        if (!rows.length) { askDialog({ title: "Nichts zu swipen", text: "Keine offenen Aufgaben gefunden.", buttons: [{ t: "OK", primary: true, v: true }] }); return; }
+        st.advSwipe = { queue: rows.map(r => r.id), total: rows.length, hist: [], stage2: false, weg: {}, orts: {} };
+        renderAdventSwipe();
+      }
+      function renderAdventSwipe() {
+        const s = st.advSwipe;
+        if (!s) { renderAdvent(); return; }
+        if (!s.queue.length) { renderAdventSwipeList(); return; }
+        const p = st.adventRows.find(r => r.id === s.queue[0]);
+        const second = s.stage2;
+        swipeCard({
+          question: second ? "Weg damit ✓ · Muss „" + fmt(p[F().title]) + "“ zu Hause erledigt werden?" : "Weg damit? – Aufgaben, die nicht mit ins neue Jahr sollen",
+          badge: fmt(p[F().bereich]) || "Ohne Bereich", title: fmt(p[F().title]), why: fmt(p[F().why]),
+          firstStep: fmt(p[F().firststep]),
+          due: p[F().deadline] || "", planned: p[F().geplant] || "", heavy: isHeavy(p),
+          leftLabel: second ? "🚗 NEIN, GEHT AUCH UNTERWEGS" : "✖ BEHALTEN – KOMMT MIT",
+          rightLabel: second ? "🏠 JA, DAFÜR ZU HAUSE" : "✔ WEG DAMIT",
+          n: s.queue.length, total: s.total,
+          canUndo: s.hist.length > 0,
+          onUndo: () => {
+            const h = s.hist.pop();
+            if (!h) { renderAdventSwipe(); return; }
+            if (h.kind === "q2") { s.stage2 = true; s.queue.unshift(h.id); }
+            else if (h.kind === "q1yes") { s.stage2 = false; }
+            else { s.stage2 = false; s.queue.unshift(h.id); }
+            renderAdventSwipe();
+          },
+          onLeft: () => {
+            if (second) { s.orts[p.id] = true; s.hist.push({ kind: "q2", id: p.id }); s.stage2 = false; s.queue.shift(); }
+            else { s.weg[p.id] = false; s.hist.push({ kind: "q1no", id: p.id }); s.queue.shift(); }
+            renderAdventSwipe();
+          },
+          onRight: () => {
+            if (second) { s.orts[p.id] = false; s.hist.push({ kind: "q2", id: p.id }); s.stage2 = false; s.queue.shift(); }
+            else { s.weg[p.id] = true; s.hist.push({ kind: "q1yes" }); s.stage2 = true; }
+            renderAdventSwipe();
+          }
+        });
+      }
+      function renderAdventSwipeList() {
+        const s = st.advSwipe;
+        const list = st.adventRows.filter(r => (s.weg[r.id] === true) || (s.weg[r.id] === undefined && isWeg(r)));
+        const doorsLeft = 32 - new Date().getDate();
+        stepsEl.style.display = "none";
+        app.innerHTML = `<div class="panel">
+          <h2>🎯 ${list.length} „Weg damit“-Aufgabe${list.length === 1 ? "" : "n"}</h2>
+          <p class="desc">Noch ${doorsLeft} Türchen bis zum 31. Dezember.${list.length > doorsLeft ? " Das sind mehr Aufgaben als Türchen – sortier ruhig was aus!" : " Passt in die Türchen."}</p>
+          <div class="group">
+            ${list.map(r => `<div class="item" style="align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="name" style="flex:1 1 50%;font-weight:600">${fmt(r[F().title])}</span>
+              ${(s.orts[r.id] === true || (s.orts[r.id] === undefined && isOrts(r))) ? `<span class="badge" style="font-size:10px">🚗 ortsunabhängig</span>` : (s.orts[r.id] === false ? `<span class="badge" style="font-size:10px">🏠 zu Hause</span>` : "")}
+              <button class="advs-del" data-id="${r.id}" style="border:none;background:none;font-size:16px;cursor:pointer;flex:none" title="Von „Weg damit“ rausnehmen">✕</button>
+            </div>`).join("") || "<p style='font-size:13px;color:#94a3b8'>Nichts als „Weg damit“ markiert.</p>"}
+          </div>
+          <div class="rowbtn" style="margin-top:12px">
+            <button id="btnAdvListCancel">Abbrechen</button>
+            <button class="primary" id="btnAdvListSave">💾 Speichern &amp; zum Kalender →</button>
+          </div>
+          <div class="err" id="advlErr"></div>
+        </div>`;
+        document.querySelectorAll(".advs-del").forEach(b => b.onclick = () => {
+          const id = Number(b.dataset.id);
+          s.weg[id] = false;
+          delete s.orts[id];
+          renderAdventSwipeList();
+        });
+        document.getElementById("btnAdvListCancel").onclick = () => { st.advSwipe = null; renderAdvent(); };
+        document.getElementById("btnAdvListSave").onclick = async () => {
+          const btn = document.getElementById("btnAdvListSave");
+          btn.disabled = true; btn.textContent = "Speichere …";
+          const errs = [];
+          for (const id of Object.keys(s.weg)) {
+            const nId = Number(id);
+            const row = st.adventRows.find(r => r.id === nId);
+            if (s.weg[id] !== true) {
+              try { await patchRow(nId, { [F().weg]: false }); } catch (e) { errs.push(fmt((row || {})[F().title]) + ": " + e.message); }
+              continue;
+            }
+            const body = { [F().weg]: true };
+            if (s.orts[id] !== undefined) body[F().orts] = !!s.orts[id];
+            try { await patchRow(nId, body); } catch (e) { errs.push(fmt((row || {})[F().title]) + ": " + e.message); }
+          }
+          if (errs.length) { document.getElementById("advlErr").textContent = "Speichern fehlgeschlagen – " + errs.join(" · "); btn.disabled = false; btn.textContent = "💾 Speichern & zum Kalender →"; return; }
+          st.printRows = null;
+          try { st.adventRows = (await loadRows(false)).filter(r => !isDoneVal(r[F().done])); } catch (e) {}
+          st.advSwipe = null;
+          renderAdvent();
+        };
       }
 
       function startIntake(fresh, all, then) {
