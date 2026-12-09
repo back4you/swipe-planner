@@ -266,7 +266,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.36</div>
+    <div class="ver">Swipe-Planner · Version 2.37</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -495,7 +495,7 @@
         }
         updateHomebar();
         const isDone = v => v === true || v === "true" || v === "WAHR" || v === 1;
-        const open = rows.filter(r => !isDone(r[F().done]));
+        const open = rows.filter(r => !isDone(r[F().done]) && !isWeg(r));
         // Nur Projekte mit Status „Akut relevant" in den Arbeits-Pool –
         // „Später"-Gewischtes (Status „Noch relevant") hat im Arbeitsmodus nichts verloren.
         const statusTxt = r => fmt(r[F().status]);
@@ -963,7 +963,7 @@
           const known = loadKnown();
           const firstRun = known === null;
           if (firstRun) { markKnown(all); return; }   // Erster Start: aktuelle Aufgaben als bekannt speichern, kein Hinweis
-          const fresh = all.filter(r => !isDoneVal(r[F().done]) && !known.has(String(r.id)));
+          const fresh = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !known.has(String(r.id)));
           const sd = document.getElementById("scDirect");
           if (sd) sd.classList.toggle("off", !dayPlanIds());   // Direkt-Session gibt's nur mit heutiger Tages-Auswahl
           const doneN = all.filter(r => isDoneVal(r[F().done]) || fmt(r[F().status]) === "Nicht mehr relevant").length;
@@ -1019,10 +1019,6 @@
             }).join("")}
           </div>
           <div class="advent-snow" aria-hidden="true"></div>
-          <div class="rowbtn" style="margin-top:12px">
-            <button id="btnAdvSwipe">🎯 „Weg damit?“ – Aufgaben swipen</button>
-            <button onclick="toHome()">🏠 Startseite</button>
-          </div>
           <div class="err" id="advErr"></div>
         </div>`;
         const snow = document.querySelector(".advent-snow");
@@ -1056,7 +1052,6 @@
           o.done = true; saveAdvent(adv);
           confettiBurst(() => renderAdvent());
         });
-        document.getElementById("btnAdvSwipe").onclick = () => startAdventSwipe();
       }
 
       // ---------- Advent: "Weg damit?" per Swipe erfassen (1. Weg damit? · 2. Zu Hause noetig?) ----------
@@ -1336,7 +1331,7 @@
         catch (e) { st.view = null; st.setupError = "Verbindung fehlgeschlagen – " + e.message; render(); return; }
         const known = loadKnown();
         if (known === null) { markKnown(all); thenFn(all); return; }   // erster Start: alles gilt als bekannt
-        const fresh = all.filter(r => !isDoneVal(r[F().done]) && !known.has(String(r.id)));
+        const fresh = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !known.has(String(r.id)));
         if (!fresh.length) { thenFn(all); return; }
         app.innerHTML = `<div class="panel">
           <h2>🆕 ${fresh.length} neue Aufgabe${fresh.length > 1 ? "n" : ""} dazugekommen</h2>
@@ -1351,7 +1346,7 @@
       function continueRitual(all) {
         const seenIds = new Set(all.map(r => r.id));
         (st.rows || []).forEach(r => { if (!seenIds.has(r.id) && !isDoneVal(r[F().done])) all.push(r); });   // 2.32: neu angelegte Recurring-Tasks mitnehmen
-        st.rows = all.filter(r => !isDoneVal(r[F().done]));
+        st.rows = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r));
         st.view = null; st.step = 1; stepsEl.style.display = ""; render();
       }
       async function enterWork() {
@@ -1363,7 +1358,7 @@
 
       // ---------- Prio-Check vor jeder Session: "Aktuelle Prio bis X, so lassen?" ----------
       function renderPrioCheck(rows, then) {
-        const open = rows.filter(r => !isDoneVal(r[F().done]));
+        const open = rows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r));
         // Tages-Auswahl für heute vorhanden? -> Tag-Check statt Wochen-Prio-Check
         let dayMode = false;
         const dayRows = (dayPlanIds() || []).map(id => open.find(r => r.id === id)).filter(Boolean);
@@ -1399,8 +1394,7 @@
                 </span>` : ""}
               </div>`).join("")}
             </div>
-            <div class="rowbtn" style="margin-top:10px">
-              ${edit
+            <div class="rowbtn" style="margin-top:10px">              ${edit
                 ? `<button class="primary" id="pcSave">✅ Speichern &amp; weiter</button><button id="pcCancel" style="font-size:12px">Abbrechen (unverändert weiter)</button>`
                 : `<button class="primary" id="pcOK">✅ Passt so →</button><button id="pcEdit" style="font-size:12px">✏️ Anpassen</button>`}
             </div>
@@ -1454,7 +1448,7 @@
         updateHomebar();
         st.allRows = rows;
         renderPrioCheck(rows, () => {
-        const open = rows.filter(r => !isDoneVal(r[F().done]));
+        const open = rows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r));
         const statusTxt = r => fmt(r[F().status]);
         const hasStatus = open.some(r => statusTxt(r));
         const poolAll = hasStatus ? open.filter(r => ["", "Akut relevant"].includes(statusTxt(r))) : open;
@@ -1491,7 +1485,7 @@
             return;
           }
         }
-        const open = st.printRows.filter(r => !isDoneVal(r[F().done]));
+        const open = st.printRows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r));
         const isDay = pr.mode === "day";
         const cutISO = horizonDate();
         const html = buildPrintHtml(open, pr, isDay ? todayISO() : cutISO, isDay);
@@ -2032,7 +2026,7 @@
             }
           });
         });
-        document.getElementById("btnReload").onclick = async () => { st.rows = (await loadRows()).filter(r => !isDoneVal(r[F().done])); render(); };
+        document.getElementById("btnReload").onclick = async () => { st.rows = (await loadRows()).filter(r => !isDoneVal(r[F().done]) && !isWeg(r)); render(); };
         document.getElementById("btnNext").onclick = () => {
           st.r1Queue = queueByBereich(st.rows);
           st.r1 = {}; st.r1Hist = []; st.step = 3; render();
