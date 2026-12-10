@@ -50,7 +50,6 @@ A single-file HTML app for weekly and daily planning with swipe gestures, connec
    | Geplant am (planned) | Date |
    | Recurring | Checkbox |
    | Weg damit / Ortsunabhängig | Checkbox |
-Advent-Tag | Number (optional, Adventskalender-Sync über Geräte) |
 
 2. Create a database token (Profile → Settings → Database tokens) with read+write access to the table.
 3. Open `index.html` in your browser, enter the token and table ID in the settings, and start planning.
