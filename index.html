@@ -276,7 +276,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.48</div>
+    <div class="ver">Swipe-Planner · Version 2.49</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1029,7 +1029,7 @@
                 ${o ? `<div class="door-in ${o.done ? "done" : ""}">
                         <div class="d-emo">${o.done ? "🎁" : "🔔"}</div>
                         <div class="d-title">${o.title}${o.done ? " ✓" : ""}</div>
-                        ${o.done ? `<button class="adv-done adv-undo" data-day="${d}" title="Rückgängig">↩️</button>` : `<button class="adv-done" data-day="${d}">✓ Erledigt</button>`}
+                        ${o.done ? "" : `<button class="adv-done" data-day="${d}">✓ Erledigt</button>`}
                       </div>`
                      : `<div class="d-num">${d}</div>${d <= todayD ? "" : `<div class="d-lock">🔒</div>`}`}
               </div>`;
@@ -1078,21 +1078,25 @@
           if (adv[d]) { adv[d].done = true; saveAdvent(adv); }
           confettiBurst(() => renderAdvent());
         });
-        document.querySelectorAll(".adv-undo").forEach(b => b.onclick = async () => {
-          const d = Number(b.dataset.day);
-          const rd = rowOfDay(d);
-          const o = rd ? { taskId: rd.id } : adv[d];
-          if (!o) return;
-          b.disabled = true; b.textContent = "…";
-          const body = { [F().done]: false }; if (F().donedate) body[F().donedate] = "";   // Done zuruecksetzen, wegtag bleibt: Tuerchen bleibt derselbe Task
-          if (!rd) body[F().wegtag] = isoOfDay(d);
-          try { await patchRow(o.taskId, body); st.printRows = null; }
-          catch (e) { document.getElementById("advErr").textContent = "Speichern fehlgeschlagen – " + e.message; b.disabled = false; b.textContent = "↩️"; return; }
-          const row = (st.adventRows || []).find(r => r.id === o.taskId);
-          if (row) { row[F().done] = false; if (F().donedate) row[F().donedate] = ""; }
-          if (adv[d]) { adv[d].done = false; saveAdvent(adv); }
-          renderAdvent();
-        });
+        // Rückgängig NUR für das heutige Türchen, und nur wenn der Task HEUTE erledigt wurde (Done-Datum = heute). Vergangene Tage bleiben 🎁.
+        const bar = document.getElementById("homebar");
+        const oldUndo = document.getElementById("btnAdvUndo"); if (oldUndo) oldUndo.remove();
+        const rdToday = rowOfDay(todayD);
+        const doneToday = rdToday && isDoneVal(rdToday[F().done]) && String(rdToday[F().donedate] || "").slice(0, 10) === todayISO();
+        if (doneToday) {
+          const ub = document.createElement("button");
+          ub.id = "btnAdvUndo"; ub.textContent = "↩️ Rückgängig"; ub.title = "Heutiges Türchen zurückholen";
+          ub.onclick = async () => {
+            ub.disabled = true; ub.textContent = "…";
+            const body = { [F().done]: false }; if (F().donedate) body[F().donedate] = "";   // Done zurücksetzen, wegtag bleibt: Türchen bleibt derselbe Task
+            try { await patchRow(rdToday.id, body); st.printRows = null; }
+            catch (e) { document.getElementById("advErr").textContent = "Speichern fehlgeschlagen – " + e.message; ub.disabled = false; ub.textContent = "↩️ Rückgängig"; return; }
+            rdToday[F().done] = false; if (F().donedate) rdToday[F().donedate] = "";
+            if (adv[todayD]) { adv[todayD].done = false; saveAdvent(adv); }
+            renderAdvent();
+          };
+          bar.appendChild(ub);
+        }
       }
 
       // ---------- Advent: "Weg damit?" per Swipe erfassen (1. Weg damit? · 2. Zu Hause noetig?) ----------
@@ -1643,6 +1647,7 @@
       function updateHomebar() {
         const bar = document.getElementById("homebar");
         bar.style.display = (st.view === "start") ? "none" : "block";
+        const stale = document.getElementById("btnAdvUndo"); if (stale && st.view !== "advent") stale.remove();
       }
       function toHome() {
         st.view = "start"; st.mode = null; st.ended = false; st.step = 0;
