@@ -267,7 +267,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.38</div>
+    <div class="ver">Swipe-Planner · Version 2.39</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -279,7 +279,7 @@
         tableUrl: "",            // Web-URL der Tabelle, z. B. https://baserow.io/database/123/table/456/...
         horizon: "",             // Planungshorizont als Datum („plane bis Tag X"), wird beim Ritualstart abgefragt
         weeks: 2,                // nur noch Fallback, solange kein horizon gesetzt ist
-        fields: { title: "Projekt", bereich: "Lebensbereich", why: "Warum wichtig", status: "Status", deadline: "Deadline (hart)", prio: "Prio", done: "Done", tagesprio: "Tagesprio", firststep: "Erster Schritt", schwergewicht: "Schwergewicht", geplant: "Geplant am", recurring: "Recurring", weg: "Weg damit", orts: "Ortsunabhängig", donedate: "Done-Datum" }
+        fields: { title: "Projekt", bereich: "Lebensbereich", why: "Warum wichtig", status: "Status", deadline: "Deadline (hart)", prio: "Prio", done: "Done", tagesprio: "Tagesprio", firststep: "Erster Schritt", schwergewicht: "Schwergewicht", geplant: "Geplant am", recurring: "Recurring", weg: "Weg damit", orts: "Ortsunabhängig", wegtag: "Weg-Damit-Tag", donedate: "Done-Datum" }
       };
       let cfg = { ...defaults };
       try { const s = localStorage.getItem(CFG_KEY); if (s) cfg = { ...defaults, ...JSON.parse(s), fields: { ...defaults.fields, ...(JSON.parse(s).fields || {}) } }; } catch (e) {}
@@ -951,7 +951,7 @@
         document.getElementById("scPlan").onclick = startRitual;
         document.getElementById("scPlanDay").onclick = () => { st.session = null; st.sessionDraft = null; st.wt = null; st.daySwipe = null; st.wtAsked = false; enterWork(); };
         document.getElementById("scDirect").onclick = startDirectSession;
-        const scAdv = document.getElementById("scAdvent"); if (scAdv) scAdv.onclick = async () => { st.view = "advent"; try { st.adventRows = (await loadRows(false)).filter(r => !isDoneVal(r[F().done])); } catch (e) { st.adventRows = []; } render(); };
+        const scAdv = document.getElementById("scAdvent"); if (scAdv) scAdv.onclick = async () => { st.view = "advent"; try { st.adventRows = await loadRows(false); } catch (e) { st.adventRows = []; } render(); };
         document.getElementById("scPrint").onclick = () => { st.view = "print"; render(); };
         document.getElementById("scSetup").onclick = () => { st.view = null; render(); };
         checkNewTasks();
@@ -1000,16 +1000,20 @@
         stepsEl.style.display = "none";
         const now = new Date();
         if (now.getMonth() !== 11 || !cfg.token || !cfg.tableId) { st.view = "start"; render(); return; }   // nur im Dezember (später ggf. erweiterbar)
-const todayD = now.getDate();
-        const adv = loadAdvent();
-        const usedIds = Object.values(adv).map(x => x.taskId);
+        const todayD = now.getDate();
+        const adv = loadAdvent();   // lokaler Cache/Legacy-Fallback; Quelle der Wahrheit ist Baserow ("Weg-Damit-Tag")
+        const isoOfDay = d => now.getFullYear() + "-12-" + String(d).padStart(2, "0");
+        const wegTagOf = r => String(r[F().wegtag] || "").slice(0, 10);
+        const rowOfDay = d => (st.adventRows || []).find(r => isWeg(r) && wegTagOf(r) === isoOfDay(d));
+        const usedIds = [...(st.adventRows || []).filter(r => isWeg(r) && wegTagOf(r)).map(r => r.id), ...Object.values(adv).map(x => x.taskId)];
         const advPool = (st.adventRows || []).filter(r => isWeg(r) && !isDoneVal(r[F().done]) && !usedIds.includes(r.id));
         app.innerHTML = `<div class="panel advent">
           <h2>🎄 Adventskalender · Weg damit!</h2>
           <p class="desc">Ein Türchen pro Tag: unliebsame Aufgaben, die du nicht mit ins neue Jahr nehmen willst.</p>
           <div class="adv-grid">
             ${Array.from({ length: 31 - 9 + 1 }, (_, i) => 9 + i).map(d => {
-              const o = adv[d];
+              const rd = rowOfDay(d);
+              const o = rd ? { taskId: rd.id, title: fmt(rd[F().title]), done: isDoneVal(rd[F().done]) } : (adv[d] || null);
               if (!o && !advPool.length) return "";   // keine Weg-damit-Aufgaben mehr: Message statt Rest-Tuerchen
               const cls = "door" + (o ? " open" : (d <= todayD ? (d === todayD ? " todaypulse" : "") : " locked"));
               return `<div class="${cls}" data-day="${d}">
@@ -1028,13 +1032,14 @@ const todayD = now.getDate();
         </div>`;
         const snow = document.querySelector(".advent-snow");
         if (snow) for (let i = 0; i < 18; i++) { const f = document.createElement("div"); f.className = "snow"; f.textContent = "❄"; f.style.left = (Math.random() * 100) + "%"; f.style.animationDuration = (5 + Math.random() * 7) + "s"; f.style.animationDelay = (Math.random() * 6) + "s"; f.style.fontSize = (8 + Math.random() * 10) + "px"; snow.appendChild(f); }
-        const pickTask = (d, away) => {
-          const usedIds = Object.values(adv).map(x => x.taskId);
-          const pool = st.adventRows.filter(r => isWeg(r) && !isDoneVal(r[F().done]) && !usedIds.includes(r.id));
+        const pickTask = async (d, away) => {
+          const pool = (st.adventRows || []).filter(r => isWeg(r) && !isDoneVal(r[F().done]) && !usedIds.includes(r.id));
           if (!pool.length) { askDialog({ title: "📦 Keine Türchen mehr", text: "Es sind keine \"Weg damit\"-Aufgaben (mehr) übrig. Genieß den Advent!", buttons: [{ t: "Schön!", primary: true, v: true }] }); return; }
           let cand = away ? pool.filter(isOrts) : pool.filter(r => !isOrts(r));
           if (!cand.length) cand = pool;   // Fallback: dann eben ortsungebunden
           const t = cand[Math.floor(Math.random() * cand.length)];
+          try { await patchRow(t.id, { [F().wegtag]: isoOfDay(d) }); t[F().wegtag] = isoOfDay(d); }   // global einrasten: Tag steht in Baserow, gilt auf allen Geraeten
+          catch (e) { document.getElementById("advErr").textContent = "Speichern fehlgeschlagen – " + e.message; return; }
           adv[d] = { taskId: t.id, title: fmt(t[F().title]), done: false };
           saveAdvent(adv);
           confettiBurst(() => renderAdvent());
@@ -1050,11 +1055,17 @@ const todayD = now.getDate();
         });
         document.querySelectorAll(".adv-done").forEach(b => b.onclick = async () => {
           const d = Number(b.dataset.day);
-          const o = adv[d]; if (!o) return;
+          const rd = rowOfDay(d);
+          const o = rd ? { taskId: rd.id, done: isDoneVal(rd[F().done]) } : adv[d];
+          if (!o) return;
           b.disabled = true; b.textContent = "…";
-          try { await patchRow(o.taskId, donePatch()); st.printRows = null; st.adventRows = st.adventRows.filter(r => r.id !== o.taskId); }
+          const body = donePatch();
+          if (!rd) body[F().wegtag] = isoOfDay(d);   // Legacy-Eintrag aus localStorage nach Baserow migrieren
+          try { await patchRow(o.taskId, body); st.printRows = null; }
           catch (e) { document.getElementById("advErr").textContent = "Speichern fehlgeschlagen – " + e.message; b.disabled = false; b.textContent = "✓ Erledigt"; return; }
-          o.done = true; saveAdvent(adv);
+          const row = (st.adventRows || []).find(r => r.id === o.taskId);
+          if (row) { row[F().done] = true; if (F().donedate) row[F().donedate] = todayISO(); }
+          if (adv[d]) { adv[d].done = true; saveAdvent(adv); }
           confettiBurst(() => renderAdvent());
         });
       }
@@ -1541,7 +1552,8 @@ const todayD = now.getDate();
         const adventBox = () => {
           const now = new Date();
           if (now.getMonth() !== 11) return "";
-          const o = loadAdvent()[now.getDate()];
+          const rowD = (st.printRows || []).find(r => isWeg(r) && String(r[F().wegtag] || "").slice(0, 10) === todayISO());
+          const o = rowD ? { title: fmt(rowD[F().title]), done: isDoneVal(rowD[F().done]) } : loadAdvent()[now.getDate()];
           if (!o) return "";
           return `<div class="padv"><h3>🎄 Adventskalender-Task von heute · Türchen ${now.getDate()}</h3><div class="pitem"><span class="box">${o.done ? "☑" : "☐"}</span><span class="pico">🎁</span><span class="pt">${o.title}</span></div></div>`;
         };
@@ -1733,6 +1745,7 @@ const todayD = now.getDate();
               <div><label>Recurring (Checkbox)</label><input id="fRc" type="text" value="${F().recurring}" /></div>
               <div><label>Weg damit (Checkbox)</label><input id="fWg" type="text" value="${F().weg}" /></div>
               <div><label>Ortsunabhängig (Checkbox)</label><input id="fOrts" type="text" value="${F().orts}" /></div>
+              <div><label>Weg-Damit-Tag (Datum)</label><input id="fWgTag" type="text" value="${F().wegtag}" /></div>
             </div>
           </details>
           <div class="rowbtn"><button class="primary" id="btnSaveCfg">💾 Speichern</button></div>
@@ -1760,7 +1773,7 @@ const todayD = now.getDate();
           if (cfg.tableUrl && !cfg.tableId) {
             const m2 = cfg.tableUrl.match(/\/table\/(\d+)/); if (m2) cfg.tableId = m2[1];
           }
-          ["Title:title", "Bereich:bereich", "Why:why", "Status:status", "Dd:deadline", "Prio:prio", "Done:done", "Dd2:donedate", "Tp:tagesprio", "Fs:firststep", "Sw:schwergewicht", "Gp:geplant", "Rc:recurring", "Wg:weg", "Orts:orts"].forEach(p2 => {
+          ["Title:title", "Bereich:bereich", "Why:why", "Status:status", "Dd:deadline", "Prio:prio", "Done:done", "Dd2:donedate", "Tp:tagesprio", "Fs:firststep", "Sw:schwergewicht", "Gp:geplant", "Rc:recurring", "Wg:weg", "Orts:orts", "Wt:wegtag"].forEach(p2 => {
             const [id, key] = p2.split(":"); cfg.fields[key] = document.getElementById("f" + id).value.trim();
           });
           saveCfg();
