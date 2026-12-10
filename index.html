@@ -276,7 +276,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.46</div>
+    <div class="ver">Swipe-Planner · Version 2.47</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1029,7 +1029,7 @@
                 ${o ? `<div class="door-in ${o.done ? "done" : ""}">
                         <div class="d-emo">${o.done ? "🎁" : "🔔"}</div>
                         <div class="d-title">${o.title}${o.done ? " ✓" : ""}</div>
-                        ${o.done ? "" : `<button class="adv-done" data-day="${d}">✓ Erledigt</button>`}
+                        ${o.done ? `<button class="adv-done adv-undo" data-day="${d}" title="Rückgängig">↩️</button>` : `<button class="adv-done" data-day="${d}">✓ Erledigt</button>`}
                       </div>`
                      : `<div class="d-num">${d}</div>${d <= todayD ? "" : `<div class="d-lock">🔒</div>`}`}
               </div>`;
@@ -1077,6 +1077,21 @@
           if (row) { row[F().done] = true; if (F().donedate) row[F().donedate] = todayISO(); }
           if (adv[d]) { adv[d].done = true; saveAdvent(adv); }
           confettiBurst(() => renderAdvent());
+        });
+        document.querySelectorAll(".adv-undo").forEach(b => b.onclick = async () => {
+          const d = Number(b.dataset.day);
+          const rd = rowOfDay(d);
+          const o = rd ? { taskId: rd.id } : adv[d];
+          if (!o) return;
+          b.disabled = true; b.textContent = "…";
+          const body = { [F().done]: false }; if (F().donedate) body[F().donedate] = "";   // Done zuruecksetzen, wegtag bleibt: Tuerchen bleibt derselbe Task
+          if (!rd) body[F().wegtag] = isoOfDay(d);
+          try { await patchRow(o.taskId, body); st.printRows = null; }
+          catch (e) { document.getElementById("advErr").textContent = "Speichern fehlgeschlagen – " + e.message; b.disabled = false; b.textContent = "↩️"; return; }
+          const row = (st.adventRows || []).find(r => r.id === o.taskId);
+          if (row) { row[F().done] = false; if (F().donedate) row[F().donedate] = ""; }
+          if (adv[d]) { adv[d].done = false; saveAdvent(adv); }
+          renderAdvent();
         });
       }
 
