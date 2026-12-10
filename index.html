@@ -276,7 +276,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.47</div>
+    <div class="ver">Swipe-Planner · Version 2.48</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1646,7 +1646,7 @@
       }
       function toHome() {
         st.view = "start"; st.mode = null; st.ended = false; st.step = 0;
-        st.rows = []; st.r1 = null; st.r2 = null; st.ddE = null; st.pushSel = null; st.pushTarget = null; st.pushFlow = null; st.pushPreInit = false; st.launchDone = false; st.urgentDays = null; st.ddCutoff = null;
+        st.rows = []; st.r1 = null; st.r2 = null; st.ddE = null; st.pushSel = null; st.pushTarget = null; st.pushFlow = null; st.pushPreInit = false; st.launchDone = false; st.launchShown = false; st.urgentDays = null; st.ddCutoff = null;
         st.session = null; st.sessionDraft = null; st.daySwipe = null; st.wt = null;
         st.tournament = null; st.finalList = null; st.printRows = null;
         st.wtAsked = false; st.wmNewAsked = false; st.forceNewDayOrder = false; st.intake = null;
@@ -1676,7 +1676,7 @@
       function skipStep() {
         switch (st.step) {
           case 1: st.step = 2; break;                       // Kalender überspringen
-          case 2: st.step = 3; break;                       // Dubletten überspringen
+          case 2: st.r1 = st.r1 || {}; st.r1Hist = []; st.r1Queue = queueByBereich(st.rows); st.step = 3; break;   // Dubletten überspringen, aber Swipe-Status sauber initialisieren (sonst Crash in renderDeadlines)
           case 3:                                        // Swipe 1: Rest gilt als „noch aktuell"
             st.r1 = st.r1 || {};
             st.rows.forEach(r => { if (st.r1[r.id] === undefined) st.r1[r.id] = "keep"; });
@@ -1686,6 +1686,7 @@
             st.ddCutoff = st.ddCutoff || defaultCutoff();
             st.r2 = st.r2 || {}; st.r2Queue = []; st.step = 5; break;
           case 5:                                        // Swipe 2: Rest gilt als „später"
+            if (st.launchShown) { st.launchDone = true; startTournament(); return; }   // Check lief schon: Skip = weiter zum Turnier
             st.r2 = st.r2 || {};
             st.rows.filter(r => st.r1[r.id] === "keep").forEach(r => {
               if (st.r2[r.id] === undefined && !ddLE(r[F().deadline], st.ddCutoff)) st.r2[r.id] = "later";
@@ -2139,6 +2140,7 @@
           .map(r => { r._ddBucket = ID2L[bucketOf(r)]; return r; });
       }
       function renderDeadlines() {
+        st.r1 = st.r1 || {};   // Defensive: sonst Crash, wenn Deadlines ohne vorherigen Aktuell-Swipe erreicht werden
         if (!st.ddE) st.ddE = { queue: ddOrderOf(st.rows.filter(r => st.r1[r.id] === "keep")).map(r => r.id), i: 0 };
         const r = st.rows.find(x => x.id === st.ddE.queue[st.ddE.i]);
         if (!r) { ddFinish(); return; }
@@ -2314,6 +2316,7 @@
 
       // ---------- 5b: Fühle ich mich in der Lage, damit loszulegen? ----------
       function renderLaunchCheck() {
+        st.launchShown = true;   // damit pbSkipStep weiss, dass der Check schon lief, und das Turnier startet statt neu zu rendern
         const kept = st.rows.filter(r => st.r1[r.id] === "keep");
         // Alle Turnier-Kandidaten: sehr / mittel / harte Deadline / fix geplant
         const tasks = kept.filter(r => st.r2[r.id] === "sehr" || st.r2[r.id] === "mittel" || r[F().geplant] || ddLE(r[F().deadline], st.ddCutoff));
