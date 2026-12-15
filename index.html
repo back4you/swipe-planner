@@ -276,7 +276,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.49</div>
+    <div class="ver">Swipe-Planner · Version 2.50</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1271,7 +1271,7 @@
               <button id="btnPrioSkip">🔄 Später komplett neu machen (Ritual)</button>
             </div></div>`;
           document.getElementById("btnPrioKeep").onclick = () => { it.prioKeep = true; renderIntakePrio(r); };
-          document.getElementById("btnPrioSkip").onclick = () => { it.prioSkip = true; intakeNext(); };
+          document.getElementById("btnPrioSkip").onclick = () => { it.prioSkip = true; it.abortHome = true; finishIntake(); };   // 2.50: direkt Home statt weiterem Flow/Prio-Check
           return;
         }
         app.innerHTML = `<div class="panel">
@@ -1335,15 +1335,17 @@
           <p class="desc">Willst du die beibehalten oder für heute neu machen?</p>
           <div class="rowbtn">
             <button class="primary" id="btnDayKeep">✅ Beibehalten – fertig</button>
-            <button id="btnDayNew">🔄 Neu machen (Arbeitsmodus)</button>
+            <button id="btnDayNew">🔄 Später neu machen</button>
           </div></div>`;
         document.getElementById("btnDayKeep").onclick = finishIntake;
-        document.getElementById("btnDayNew").onclick = () => { st.intake = null; st.wmNewAsked = true; st.forceNewDayOrder = true; enterWork(); };
+        document.getElementById("btnDayNew").onclick = () => { st.intake.abortHome = true; finishIntake(); };   // 2.50: direkt Home statt Prio-Check "Passt so / Bearbeiten"
       }
       function finishIntake() {
         const cont = st.intake && st.intake.then;
         const all = st.intake ? st.intake.all : null;
+        const abort = !!(st.intake && st.intake.abortHome);
         st.intake = null;
+        if (abort) { toHome(); return; }   // 2.50: Sarah will nach "Reihenfolge spter neu machen" auf der Startseite landen
         if (cont) { cont(all); return; }
         st.view = "start";
         renderStart();
