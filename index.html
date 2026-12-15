@@ -276,7 +276,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.54</div>
+    <div class="ver">Swipe-Planner · Version 2.55</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1018,6 +1018,21 @@
         const advPool = (st.adventRows || []).filter(r => isWeg(r) && !isDoneVal(r[F().done]) && !usedIds.includes(r.id));
         // 2.54: Hat die Tabelle das Feld "Weg-Damit-Tag"? Ohne es koennen Tuerchen nicht gerateuebergreifend einrasten.
         const wegTagMissing = (st.adventRows || []).length > 0 && !(st.adventRows || []).some(r => Object.prototype.hasOwnProperty.call(r, F().wegtag));
+        // 2.55: Alte (vor der Baserow-Anbindung) lokal gespeicherte Tuerchen nach Baserow migrieren, damit sie auch auf anderen Geraeten erscheinen.
+        // Nur Eintraege, deren Task noch KEIN wegtag hat und deren Tag nicht schon anderweitig vergeben ist.
+        if (!wegTagMissing) {
+          const legacyDays = Object.keys(adv).map(Number).filter(d => {
+            const e = adv[d]; if (!e || !e.taskId) return false;
+            const r = (st.adventRows || []).find(x => x.id === e.taskId);
+            if (!r || wegTagOf(r)) return false;
+            return !(st.adventRows || []).some(x => wegTagOf(x) === isoOfDay(d));
+          });
+          for (const d of legacyDays) {
+            try { await patchRow(adv[d].taskId, { [F().wegtag]: isoOfDay(d) });
+                  const r = (st.adventRows || []).find(x => x.id === adv[d].taskId);
+                  if (r) r[F().wegtag] = isoOfDay(d); } catch (e) {}
+          }
+        }
         app.innerHTML = `<div class="panel advent">
           <h2>🎄 Adventskalender · Weg damit!</h2>
           ${wegTagMissing ? `<div style="background:rgba(251,191,36,.18);border:1.5px solid #fbbf24;border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:12.5px;line-height:1.5">⚠️ <b>Feld „${F().wegtag}“ fehlt in Baserow!</b><br/>Türchen rasten dann nur auf diesem Gerät ein. Lege in der Baserow-Tabelle ein Datumsfeld „${F().wegtag}“ an – danach halten alle Geräte dieselben Türchen.</div>` : ""}
