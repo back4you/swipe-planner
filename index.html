@@ -276,7 +276,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.51</div>
+    <div class="ver">Swipe-Planner · Version 2.52</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1405,7 +1405,7 @@
 
       // ---------- Prio-Check vor jeder Session: "Aktuelle Prio bis X, so lassen?" ----------
       function renderPrioCheck(rows, then) {
-        const open = rows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r));
+        const open = rows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && fmt(r[F().status]) !== "Nicht mehr relevant");   // 2.52: "Mach ich nicht mehr" raus aus dem Prio-Check
         // Tages-Auswahl für heute vorhanden? -> Tag-Check statt Wochen-Prio-Check
         let dayMode = false;
         const dayRows = (dayPlanIds() || []).map(id => open.find(r => r.id === id)).filter(Boolean);
