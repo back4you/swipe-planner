@@ -276,7 +276,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.53</div>
+    <div class="ver">Swipe-Planner · Version 2.54</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1016,8 +1016,11 @@
         const rowOfDay = d => (st.adventRows || []).find(r => isWeg(r) && wegTagOf(r) === isoOfDay(d));
         const usedIds = [...(st.adventRows || []).filter(r => isWeg(r) && wegTagOf(r)).map(r => r.id), ...Object.values(adv).map(x => x.taskId)];
         const advPool = (st.adventRows || []).filter(r => isWeg(r) && !isDoneVal(r[F().done]) && !usedIds.includes(r.id));
+        // 2.54: Hat die Tabelle das Feld "Weg-Damit-Tag"? Ohne es koennen Tuerchen nicht gerateuebergreifend einrasten.
+        const wegTagMissing = (st.adventRows || []).length > 0 && !(st.adventRows || []).some(r => Object.prototype.hasOwnProperty.call(r, F().wegtag));
         app.innerHTML = `<div class="panel advent">
           <h2>🎄 Adventskalender · Weg damit!</h2>
+          ${wegTagMissing ? `<div style="background:rgba(251,191,36,.18);border:1.5px solid #fbbf24;border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:12.5px;line-height:1.5">⚠️ <b>Feld „${F().wegtag}“ fehlt in Baserow!</b><br/>Türchen rasten dann nur auf diesem Gerät ein. Lege in der Baserow-Tabelle ein Datumsfeld „${F().wegtag}“ an – danach halten alle Geräte dieselben Türchen.</div>` : ""}
           <p class="desc">Ein Türchen pro Tag: unliebsame Aufgaben, die du nicht mit ins neue Jahr nehmen willst.</p>
           <div class="adv-grid">
             ${Array.from({ length: 31 - 9 + 1 }, (_, i) => 9 + i).map(d => {
@@ -1048,7 +1051,7 @@
           if (!cand.length) cand = pool;   // Fallback: dann eben ortsungebunden
           const t = cand[Math.floor(Math.random() * cand.length)];
           try { await patchRow(t.id, { [F().wegtag]: isoOfDay(d) }); t[F().wegtag] = isoOfDay(d); }   // global einrasten: Tag steht in Baserow, gilt auf allen Geraeten
-          catch (e) { document.getElementById("advErr").textContent = "Speichern fehlgeschlagen – " + e.message; return; }
+          catch (e) { document.getElementById("advErr").textContent = "Speichern fehlgeschlagen – " + e.message + (wegTagMissing ? " (Feld „" + F().wegtag + "“ fehlt wohl in Baserow)" : ""); return; }
           adv[d] = { taskId: t.id, title: fmt(t[F().title]), done: false };
           saveAdvent(adv);
           confettiBurst(() => renderAdvent());
