@@ -276,7 +276,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.50</div>
+    <div class="ver">Swipe-Planner · Version 2.51</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1533,7 +1533,7 @@
             return;
           }
         }
-        const open = st.printRows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r));
+        const open = st.printRows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && fmt(r[F().status]) !== "Nicht mehr relevant");   // 2.51: "Mach ich nicht mehr" raus aus der Druckansicht
         const isDay = pr.mode === "day";
         const cutISO = horizonDate();
         const html = buildPrintHtml(open, pr, isDay ? todayISO() : cutISO, isDay);
