@@ -276,7 +276,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.57</div>
+    <div class="ver">Swipe-Planner · Version 2.58</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -572,6 +572,15 @@
               document.getElementById("btnDropOrder").onclick = () => { st.sessionDraft = { endId: null, focusId: pool[0].id, cutoff: st.workCutoff || defaultCutoff(), order: [] }; renderWorkPlan(pool); };
               return;
             }
+          }
+          if (st.forceDaySwipe) {   // 2.58: nach "Alles neu planen" direkt in Heute-Swipe + Turnier (inkl. neuer Aufgaben)
+            st.forceDaySwipe = false;
+            st.sessionDraft = { endId: null, focusId: null, cutoff: st.workCutoff || defaultCutoff(), order: [], daySel: null };
+            st.wt = null; st.daySwipe = null;
+            const extraIds = st.forceDaySwipeIds || []; st.forceDaySwipeIds = null;
+            const extras = extraIds.map(id => pool.find(r => r.id === id) || (st.allRows || []).find(r => r.id === id)).filter(Boolean).filter(e => !pool.some(p => p.id === e.id));
+            startWorkTournament(extras.length ? [...pool, ...extras] : pool);   // neue, evtl. unpriorisierte Tasks mit in die Tages-Planung
+            return;
           }
           renderWorkPlan(pool); return;
         }
@@ -1000,7 +1009,7 @@
           b.style.cssText = "border:1.5px solid #f59e0b;background:#fffbeb;cursor:pointer;text-align:center;margin-bottom:10px";
           b.innerHTML = `<h2 style="font-size:16px;margin-bottom:4px">🆕 ${fresh.length} neue Aufgabe${fresh.length > 1 ? "n" : ""} dazugekommen</h2>` +
             `<p class="desc" style="margin:0">Über das Formular hinzugefügt und noch nicht eingesortiert – tippen zum Einsortieren.</p>`;
-          b.onclick = () => startIntake(fresh, all);
+          b.onclick = () => renderNewTasksPanel(fresh, all, continueRitual, false);   // 2.58: neue Auswahl-Liste statt altem Intake
           const sc = document.querySelector(".startcards");
           if (sc) sc.parentNode.insertBefore(b, sc);
         } catch (e) {}
@@ -1280,7 +1289,10 @@
       function intakeNext() {
         const it = st.intake;
         it.i++;
-        if (it.i >= it.queue.length) renderIntakeDay();
+        if (it.i >= it.queue.length) {
+          if (it.backToPanel) { const back = it.backToPanel; it.backToPanel = null; back(); return; }   // 2.58: zurueck zur Neu-Liste statt Tages-Abschluss
+          renderIntakeDay();
+        }
         else renderIntakeDd();
       }
       function renderIntakePrio(r) {
@@ -1336,6 +1348,7 @@
               if (v === "hold" || v === "out") {
                 const sNew = v === "hold" ? "Vielleicht" : "Nicht mehr relevant";
                 if (r[F().status] !== sNew) { await patchRow(r.id, { [F().status]: sNew }); r[F().status] = sNew; }
+                markKnown([r]);   // 2.58: behandelt = gesehen
                 intakeNext();
               } else {
                 await patchRow(r.id, donePatch());
@@ -1354,6 +1367,7 @@
           await patchRow(r.id, { [F().prio]: pos });
           r[F().prio] = pos;
           for (const x of bumps) { const np = (Number(x[F().prio]) || 0) + 1; await patchRow(x.id, { [F().prio]: np }); x[F().prio] = np; }   // 2.24: kein "2"+1="21" String-Bug
+          markKnown([r]);   // 2.58 Bugfix: eingesortiert = gesehen (vorher blieben Aufgaben ewig "neu", wenn der Tages-Abschluss nie kam)
           intakeNext();
         } catch (e) {
           askDialog({ title: "Speichern fehlgeschlagen", text: e.message });
@@ -1409,7 +1423,7 @@
           checkNewThen(continueRitual);
         };
       }
-      async function checkNewThen(thenFn) {
+      async function checkNewThen(thenFn, dayMode) {
         app.innerHTML = `<div class="panel" style="text-align:center">Lade Aufgaben aus Baserow …</div>`;
         let all;
         try { all = await loadRows(false); }
@@ -1418,15 +1432,81 @@
         if (known === null) { markKnown(all); thenFn(all); return; }   // erster Start: alles gilt als bekannt
         const fresh = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !known.has(String(r.id)));
         if (!fresh.length) { thenFn(all); return; }
+        // 2.58: Nur fragen, wenn es schon eine Struktur gibt; sonst direkt weiter (alle Tasks gleich behandelt)
+        if (dayMode) {
+          if (!dayPlanIds()) { markKnown(fresh); thenFn(all); return; }   // kein Tagesplan: normaler Tag-Flow fragt, was heute dran ist
+          renderNewTasksPanel(fresh, all, thenFn, true);
+          return;
+        }
+        const hasPrio = all.some(r => !isDoneVal(r[F().done]) && !isWeg(r) && r[F().prio] !== null && r[F().prio] !== undefined && r[F().prio] !== "");
+        if (!hasPrio) { markKnown(fresh); thenFn(all); return; }   // noch keine Prio-Reihenfolge: komplettes Ritual ohne Vorfrage
+        renderNewTasksPanel(fresh, all, thenFn, false);
+      }
+      // 2.58: "Was willst du mit den neuen Aufgaben machen?" - Liste mit Einzel-Einsortierung, alles-neu-Machen oder Home
+      function renderNewTasksPanel(fresh, all, thenFn, dayMode) {
+        const remaining = fresh.filter(r => !isDoneVal(r[F().done]) && !isWeg(r));
+        if (!remaining.length) { thenFn(all); return; }
+        stepsEl.style.display = "none";
+        updateHomebar();
         app.innerHTML = `<div class="panel">
-          <h2>🆕 ${fresh.length} neue Aufgabe${fresh.length > 1 ? "n" : ""} dazugekommen</h2>
-          <p class="desc">${fresh.map(r => `<b>${fmt(r[F().title])}</b>`).join(" · ")}</p>
-          <div class="rowbtn">
-            <button class="primary" id="btnSortNow">Jetzt einsortieren</button>
-            <button id="btnIgnore">Erstmal ignorieren</button>
-          </div></div>`;
-        document.getElementById("btnSortNow").onclick = () => startIntake(fresh, all, thenFn);
-        document.getElementById("btnIgnore").onclick = () => thenFn(all);
+          <h2>🆕 ${remaining.length} neue Aufgabe${remaining.length > 1 ? "n" : ""} dazugekommen</h2>
+          <p class="desc">Was willst du damit machen?</p>
+          <div class="group">${remaining.map((r, i) => `<div class="item" style="align-items:center;gap:8px"><span class="nr">${i + 1}</span><span class="name" style="flex:1;font-weight:600">${fmt(r[F().title])}</span><button class="primary ntb" data-id="${r.id}" style="font-size:12px;padding:6px 10px;white-space:nowrap">${dayMode ? "☀️ Auf den Tagesplan" : "➕ Kurz einsortieren"}</button></div>`).join("")}</div>
+          <div class="rowbtn" style="margin-top:10px">
+            <button class="primary" id="btnAllNew">${dayMode ? "🔄 Alles neu planen" : "🔄 Neue Prio-Reihenfolge für alle"}</button>
+            <button id="btnNtHome">🏠 Home</button>
+          </div>
+          <div class="err" id="ntErr"></div>
+        </div>`;
+        document.querySelectorAll(".ntb").forEach(b => b.onclick = () => {
+          const r = remaining.find(x => String(x.id) === b.dataset.id);
+          if (!r) return;
+          const rest = remaining.filter(x => x.id !== r.id);
+          const back = () => renderNewTasksPanel(rest, all, thenFn, dayMode);
+          if (dayMode) { renderIntakeDayPos(r, all, back); return; }
+          startIntake([r], all, null);
+          st.intake.prioKeep = true;   // 2.58: aus der Liste heraus direkt einsortieren, ohne "Beibehalten?"-Vorfrage
+          st.intake.backToPanel = back;
+        });
+        document.getElementById("btnAllNew").onclick = () => {
+          markKnown(remaining);
+          if (dayMode) {
+            try { localStorage.removeItem("swipe-planner-dayplan"); } catch (e) {}   // Tagesplan weg: alles gehoert zur Neuplanung
+            st.skipPrioCheck = true; st.forceDaySwipe = true; st.forceDaySwipeIds = remaining.map(r => r.id); st.wtAsked = true; st.sessionDraft = null; st.wt = null; st.daySwipe = null;
+          }
+          thenFn(all);   // komplettes Ritual bzw. Tag-Flow, alle Aufgaben gleich behandelt
+        };
+        document.getElementById("btnNtHome").onclick = () => toHome();
+      }
+      // 2.58: Einzelne neue Aufgabe per Hover-Klick in den heutigen Tagesplan einsortieren
+      function renderIntakeDayPos(r, all, back) {
+        stepsEl.style.display = "none";
+        updateHomebar();
+        const open = all.filter(x => !isDoneVal(x[F().done]) && !isWeg(x));
+        const dpi = (dayPlanIds() || []).map(id => open.find(x => x.id === id)).filter(Boolean);
+        if (!dpi.length) { back(); return; }
+        app.innerHTML = `<div class="panel">
+          <h2>☀️ „${fmt(r[F().title])}“ in den Tagesplan</h2>
+          <p class="desc">Klicke auf den Bereich <b>zwischen zwei Aufgaben</b> (oder an den Anfang / ans Ende), um die neue Aufgabe dort einzufügen.</p>
+          <div class="group">
+            <div class="inszone" data-pos="0" title="Ganz nach vorn einfügen"></div>
+            ${dpi.map((x, i) => `<div class="item"><span class="nr" style="color:#4f46e5">⭐${i + 1}</span><span class="name">${fmt(x[F().title])}${x[F().deadline] ? ` <span style="font-size:11.5px;color:${x[F().deadline] < todayISO() ? "#b91c1c;font-weight:700" : "#94a3b8"}">📅 ${fmtDate(x[F().deadline])}</span>` : ""}</span></div><div class="inszone" data-pos="${i + 1}"></div>`).join("")}
+          </div>
+          <div class="rowbtn" style="margin-top:10px"><button id="dposBack" style="font-size:12px">← Zurück zur Liste</button></div>
+          <div class="err" id="dpErr"></div>
+        </div>`;
+        document.querySelectorAll(".inszone").forEach(el => el.onclick = async () => {
+          const pos = Number(el.dataset.pos);
+          app.innerHTML = `<div class="panel" style="text-align:center"><p class="desc">Speichere Tagesplan …</p></div>`;
+          try {
+            await patchRow(r.id, { [F().tagesprio]: pos + 1 }); r[F().tagesprio] = pos + 1;
+            for (let i = pos; i < dpi.length; i++) { const np = i + 2; if ((dpi[i][F().tagesprio] || 0) !== np) { await patchRow(dpi[i].id, { [F().tagesprio]: np }); dpi[i][F().tagesprio] = np; } }
+            const ids = dpi.map(x => x.id); ids.splice(pos, 0, r.id); saveDayPlan(ids);
+            markKnown([r]);   // 2.58: eingesortiert = gesehen, damit die Aufgabe nicht ewig als "neu" gilt
+            back();
+          } catch (e) { askDialog({ title: "Speichern fehlgeschlagen", text: e.message }); renderIntakeDayPos(r, all, back); }
+        });
+        document.getElementById("dposBack").onclick = back;
       }
       function continueRitual(all) {
         const seenIds = new Set(all.map(r => r.id));
@@ -1437,9 +1517,12 @@
       async function enterWork() {
         if (!cfg.token || !cfg.tableId) { st.view = null; st.setupError = "Bitte zuerst Token und Tabellen-ID eintragen."; render(); return; }
         st.view = null; st.mode = "work"; stepsEl.style.display = "none";
-        checkNewThen(continueWork);
+        checkNewThen(continueWork, true);
       }
-      function continueWork(all) { renderPrioCheck(all, () => renderWorkMode(all)); }
+      function continueWork(all) {
+        if (st.skipPrioCheck) { st.skipPrioCheck = false; renderWorkMode(all); return; }   // 2.58: nach "Alles neu planen" direkt in den Tag-Flow
+        renderPrioCheck(all, () => renderWorkMode(all));
+      }
 
       // ---------- Prio-Check vor jeder Session: "Aktuelle Prio bis X, so lassen?" ----------
       function renderPrioCheck(rows, then) {
@@ -1694,7 +1777,7 @@
         st.rows = []; st.r1 = null; st.r2 = null; st.ddE = null; st.pushSel = null; st.pushTarget = null; st.pushFlow = null; st.pushPreInit = false; st.launchDone = false; st.launchShown = false; st.urgentDays = null; st.ddCutoff = null;
         st.session = null; st.sessionDraft = null; st.daySwipe = null; st.wt = null;
         st.tournament = null; st.finalList = null; st.printRows = null;
-        st.wtAsked = false; st.wmNewAsked = false; st.forceNewDayOrder = false; st.intake = null;
+        st.wtAsked = false; st.wmNewAsked = false; st.forceNewDayOrder = false; st.skipPrioCheck = false; st.forceDaySwipe = false; st.forceDaySwipeIds = null; st.intake = null;   // 2.58: neue Flags mit zurücksetzen
         stepsEl.style.display = "";
         render();
       }
