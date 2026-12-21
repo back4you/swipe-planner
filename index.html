@@ -276,7 +276,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.58</div>
+    <div class="ver">Swipe-Planner · Version 2.59</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -726,11 +726,11 @@
           <h2>⚡ Arbeitsmodus · Session planen</h2>
           <label style="margin-top:0">Deadlines nur bis zu diesem Datum berücksichtigen:</label>
           <input type="date" id="fWorkCutoff" value="${draft.cutoff}" style="max-width:200px" />
-          <p class="desc" style="margin-top:6px">Aufgaben mit späterer Deadline kommen automatisch auf Hold – sie erscheinen heute nicht. Klicke ein Projekt an (= damit starten) oder setze mit 🏁 dein Tagesziel. Danach „Session starten".${daySelInfo ? ` <b>Aktuell gefiltert:</b> ${daySelInfo}.` : ""}</p>
+          <p class="desc" style="margin-top:6px">Aufgaben mit späterer Deadline kommen automatisch auf Hold – sie erscheinen heute nicht. Setze mit 🏁 dein Tagesziel („Bis hier“). Danach „Session starten".${daySelInfo ? ` <b>Aktuell gefiltert:</b> ${daySelInfo}.` : ""}</p>
           <div class="group"><h3>🔥 Heute relevant (${dispPool.length})</h3>
-            ${dispPool.map((r, i) => `<div class="item" style="cursor:pointer">
+            ${dispPool.map((r, i) => `<div class="item">
               <span class="nr">${orderPos(r.id) ? `⭐${orderPos(r.id)}` : (i + 1)}</span>
-              <span class="name" id="pick_${r.id}" style="${r.id === draft.focusId ? "font-weight:700;color:#4f46e5" : ""}${orderPos(r.id) ? "color:#4f46e5;font-weight:600" : ""}">${fmt(r[F().title])}${isHeavy(r) ? " 🐘" : ""}${r[F().geplant] ? ` <span style="font-size:11.5px;color:#7c3aed;font-weight:600">📍 ${fmtDate(r[F().geplant])}</span>` : ""}${r.id === draft.focusId ? " ← Start" : ""}${r[F().deadline] ? ` <span style="font-size:11.5px;color:${r[F().deadline] < todayISO() ? "#b91c1c;font-weight:700" : "#94a3b8"}">📅 ${fmtDate(r[F().deadline])}</span>` : ""}</span>
+              <span class="name" id="pick_${r.id}" style="${orderPos(r.id) ? "color:#4f46e5;font-weight:600" : ""}">${fmt(r[F().title])}${isHeavy(r) ? " 🐘" : ""}${r[F().geplant] ? ` <span style="font-size:11.5px;color:#7c3aed;font-weight:600">📍 ${fmtDate(r[F().geplant])}</span>` : ""}${r[F().deadline] ? ` <span style="font-size:11.5px;color:${r[F().deadline] < todayISO() ? "#b91c1c;font-weight:700" : "#94a3b8"}">📅 ${fmtDate(r[F().deadline])}</span>` : ""}</span>
               <button class="endpick" data-id="${r.id}" style="border:1px solid ${endIndex === dispPool.indexOf(r) ? "#4f46e5" : "#cbd5e1"};background:${endIndex === dispPool.indexOf(r) ? "#eef2ff" : "#fff"};font-size:11px;padding:4px 8px;flex:none">🏁 ${endIndex === dispPool.indexOf(r) ? "Tagesziel" : "Bis hier"}</button>
               <button class="wdone" data-id="${r.id}" style="border:none;background:none;font-size:15px;cursor:pointer;flex:none" title="In Baserow als erledigt markieren">✓</button>
             </div>`).join("")}
@@ -750,14 +750,7 @@
           ${draft.daySel ? `<div class="rowbtn" style="margin-top:8px"><button id="btnRedoDaySel2" style="font-size:12px">🔁 Heute-Auswahl ändern (neu swipen)</button></div>` : ""}
         </div>`;
         document.getElementById("fWorkCutoff").onchange = e => { draft.cutoff = e.target.value || defaultCutoff(); st.workCutoff = draft.cutoff; renderWorkPlan(allPool); };
-        pool2.forEach(r => {
-          const el = document.getElementById("pick_" + r.id);
-          if (el) el.parentElement.onclick = e => {
-            if (e.target.classList.contains("endpick")) return;
-            draft.focusId = r.id;
-            renderWorkPlan(allPool);
-          };
-        });
+        // 2.59: "Mit diesem Task starten" entfernt - Start ist die erste Aufgabe der Reihenfolge; nur noch "Bis hier" (endpick).
         const bWt = document.getElementById("btnWt"); if (bWt) bWt.onclick = () => startWorkTournament(pool2);
         const bRnd = document.getElementById("btnRnd"); if (bRnd) bRnd.onclick = () => { draft.order = uidRnd(pool2.map(r => r.id)); renderWorkPlan(allPool); };
         [["btnRedoDaySel2"]].forEach(([bid]) => {
