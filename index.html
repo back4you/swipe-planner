@@ -276,7 +276,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.59</div>
+    <div class="ver">Swipe-Planner · Version 2.60</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -288,18 +288,47 @@
         tableUrl: "",            // Web-URL der Tabelle, z. B. https://baserow.io/database/123/table/456/...
         horizon: "",             // Planungshorizont als Datum („plane bis Tag X"), wird beim Ritualstart abgefragt
         weeks: 2,                // nur noch Fallback, solange kein horizon gesetzt ist
-        fields: { title: "Projekt", bereich: "Lebensbereich", why: "Warum wichtig", status: "Status", deadline: "Deadline (hart)", prio: "Prio", done: "Done", tagesprio: "Tagesprio", firststep: "Erster Schritt", schwergewicht: "Schwergewicht", geplant: "Geplant am", recurring: "Recurring", weg: "Weg damit", orts: "Ortsunabhängig", wegtag: "Weg-Damit-Tag", donedate: "Done-Datum" }
+        fields: { title: "Projekt", bereich: "Lebensbereich", why: "Warum wichtig", status: "Status", deadline: "Deadline (hart)", prio: "Prio", done: "Done", tagesprio: "Tagesprio", firststep: "Erster Schritt", schwergewicht: "Schwergewicht", geplant: "Geplant am", recurring: "Recurring", weg: "Weg damit", orts: "Ortsunabhängig", wegtag: "Weg-Damit-Tag", donedate: "Done-Datum", seen: "Erstgesehen" }
       };
       let cfg = { ...defaults };
       try { const s = localStorage.getItem(CFG_KEY); if (s) cfg = { ...defaults, ...JSON.parse(s), fields: { ...defaults.fields, ...(JSON.parse(s).fields || {}) } }; } catch (e) {}
       const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} };
-      // Bekannte Aufgaben-IDs merken (um neue Tasks zu erkennen, z. B. aus dem Formular)
+      // Bekannte Aufgaben-IDs (um neue Tasks zu erkennen, z. B. aus dem Formular)
+      // 2.60: Quelle der Wahrheit ist Baserow (Feld "Erstgesehen", Datum) - localStorage nur Cache/Migration
       const KNOWN_KEY = "swipe-planner-known-ids";
       function loadKnown() { try { const v = JSON.parse(localStorage.getItem(KNOWN_KEY) || "null"); return v === null ? null : new Set(v.map(String)); } catch (e) { return new Set(); } }
-      function markKnown(rows) { const s = loadKnown() || new Set(); rows.forEach(r => s.add(String(r.id))); try { localStorage.setItem(KNOWN_KEY, JSON.stringify([...s])); } catch (e) {} }
-      // Heutige Tages-Auswahl (Tag-Push oder gestartete Session); nur gueltig, wenn das Datum heute ist
-      const dayPlanIds = () => { try { const dp = JSON.parse(localStorage.getItem("swipe-planner-dayplan") || "null"); return (dp && dp.date === todayISO() && Array.isArray(dp.ids)) ? dp.ids : null; } catch (e) { return null; } };
-      const saveDayPlan = ids => { try { localStorage.setItem("swipe-planner-dayplan", JSON.stringify({ date: todayISO(), ids })); } catch (e) {} };
+      const seenOf = r => { try { const v = r[F().seen]; return (typeof v === "string" ? v.slice(0, 10) : (v ? String(v).slice(0, 10) : "")) || ""; } catch (e) { return ""; } };
+      const seenIdsOf = rows => new Set((rows || []).filter(r => seenOf(r)).map(r => String(r.id)));
+      function knownSet(all) { const s = seenIdsOf(all); const loc = loadKnown(); if (loc) loc.forEach(id => s.add(id)); return s; }
+      function markKnown(rows) {
+        const s = loadKnown() || new Set(); rows.forEach(r => s.add(String(r.id))); try { localStorage.setItem(KNOWN_KEY, JSON.stringify([...s])); } catch (e) {}
+        (async () => { for (const r of rows) { if (seenOf(r)) continue; try { await patchRow(r.id, { [F().seen]: todayISO() }); r[F().seen] = todayISO(); } catch (e) {} } })();   // 2.60: gerateuebergreifend in Baserow
+      }
+      // Heutige Tages-Auswahl (Tag-Push oder gestartete Session)
+      // 2.60: liegt in Baserow - "Geplant am" = heute markiert den Tagesplan, "Tagesprio" die Reihenfolge; localStorage nur Legacy-Fallback/Migration
+      const dayPlanOf = rows => (rows || []).filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && String(r[F().geplant] || "").slice(0, 10) === todayISO())
+        .sort((a, b) => (Number(a[F().tagesprio]) || 9999) - (Number(b[F().tagesprio]) || 9999)).map(r => r.id);
+      const dayPlanIds = rows => {
+        const ids = dayPlanOf(rows || st.rows || st.allRows || []);
+        if (ids.length) return ids;
+        try { const dp = JSON.parse(localStorage.getItem("swipe-planner-dayplan") || "null");
+          if (dp && dp.date === todayISO() && Array.isArray(dp.ids)) { saveDayPlan(dp.ids, rows); return dp.ids; } } catch (e) {}
+        return null;
+      };
+      const saveDayPlan = async (ids, rows) => {
+        try { localStorage.setItem("swipe-planner-dayplan", JSON.stringify({ date: todayISO(), ids })); } catch (e) {}
+        const all = rows || st.rows || st.allRows || []; const t = todayISO(); const idset = new Set((ids || []).map(String));
+        for (const r of all) {
+          const gp = String(r[F().geplant] || "").slice(0, 10);
+          if (idset.has(String(r.id))) { if (gp !== t) { try { await patchRow(r.id, { [F().geplant]: t }); r[F().geplant] = t; } catch (e) {} } }
+          else if (gp === t) { try { await patchRow(r.id, { [F().geplant]: null }); r[F().geplant] = null; } catch (e) {} }
+        }
+      };
+      const clearDayPlan = rows => {
+        try { localStorage.removeItem("swipe-planner-dayplan"); } catch (e) {}
+        const all = rows || st.rows || st.allRows || []; const t = todayISO();
+        (async () => { for (const r of all) if (String(r[F().geplant] || "").slice(0, 10) === t) { try { await patchRow(r.id, { [F().geplant]: null }); r[F().geplant] = null; } catch (e) {} } })();
+      };
 
       const api = async (method, path, body) => {
         const res = await fetch(cfg.baseUrl + path, {
@@ -536,7 +565,7 @@
         if (!st.session) {
           st.allRows = rows;
           // Gespeicherte Tages-Reihenfolge gefunden? → Nachfragen: beibehalten oder neu?
-          const dpiIds = (dayPlanIds() || []).filter(id => pool.some(r => r.id === id));
+          const dpiIds = (dayPlanIds(rows) || []).filter(id => pool.some(r => r.id === id));
           if (dpiIds.length && !st.sessionDraft && !st.wtAsked) {
             // Tages-Auswahl von heute liegt vor -> direkt als Session-Entwurf übernehmen
             st.sessionDraft = { endId: null, focusId: dpiIds[0], cutoff: st.workCutoff || defaultCutoff(), order: dpiIds };
@@ -795,7 +824,7 @@
           st.session = { planIds, focusId, doneIds: [], endId: draft.endId };
           st.sessionDraft = null;
           // Heutige Session für die Druckansicht merken (wie viel heute geplant ist) – inkl. bis-hier-Limit
-          saveDayPlan(planIds);
+          saveDayPlan(planIds, st.allRows || pool);
           // Tages-Reihenfolge in Baserow sichern: erst ALLE bisherigen Werte löschen, dann neu schreiben
           if (ord.length) {
             btn.disabled = true; btn.textContent = "Speichere Tages-Reihenfolge …";
@@ -979,12 +1008,11 @@
         if (!cfg.token || !cfg.tableId) return;
         try {
           const all = await loadRows(false);
-          const known = loadKnown();
-          const firstRun = known === null;
-          if (firstRun) { markKnown(all); return; }   // Erster Start: aktuelle Aufgaben als bekannt speichern, kein Hinweis
+          const known = knownSet(all);
+          if (!known.size) { markKnown(all); return; }   // Erster Start (noch nichts gesehen): aktuelle Aufgaben als bekannt speichern, kein Hinweis
           const fresh = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !known.has(String(r.id)));
           const sd = document.getElementById("scDirect");
-          if (sd) sd.classList.toggle("off", !dayPlanIds());   // Direkt-Session gibt's nur mit heutiger Tages-Auswahl
+          if (sd) sd.classList.toggle("off", !dayPlanIds(all));   // Direkt-Session gibt's nur mit heutiger Tages-Auswahl
           const doneN = all.filter(r => isDoneVal(r[F().done]) || fmt(r[F().status]) === "Nicht mehr relevant").length;
           if (doneN >= 10 && st.view === "start") {
             const ab = document.createElement("div");
@@ -1421,13 +1449,13 @@
         let all;
         try { all = await loadRows(false); }
         catch (e) { st.view = null; st.setupError = "Verbindung fehlgeschlagen – " + e.message; render(); return; }
-        const known = loadKnown();
-        if (known === null) { markKnown(all); thenFn(all); return; }   // erster Start: alles gilt als bekannt
+        const known = knownSet(all);
+        if (!known.size) { markKnown(all); thenFn(all); return; }   // erster Start: alles gilt als bekannt
         const fresh = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !known.has(String(r.id)));
         if (!fresh.length) { thenFn(all); return; }
         // 2.58: Nur fragen, wenn es schon eine Struktur gibt; sonst direkt weiter (alle Tasks gleich behandelt)
         if (dayMode) {
-          if (!dayPlanIds()) { markKnown(fresh); thenFn(all); return; }   // kein Tagesplan: normaler Tag-Flow fragt, was heute dran ist
+          if (!dayPlanIds(all)) { markKnown(fresh); thenFn(all); return; }   // kein Tagesplan: normaler Tag-Flow fragt, was heute dran ist
           renderNewTasksPanel(fresh, all, thenFn, true);
           return;
         }
@@ -1464,7 +1492,7 @@
         document.getElementById("btnAllNew").onclick = () => {
           markKnown(remaining);
           if (dayMode) {
-            try { localStorage.removeItem("swipe-planner-dayplan"); } catch (e) {}   // Tagesplan weg: alles gehoert zur Neuplanung
+            clearDayPlan(all);   // 2.60: Tagesplan weg (auch in Baserow): alles gehoert zur Neuplanung
             st.skipPrioCheck = true; st.forceDaySwipe = true; st.forceDaySwipeIds = remaining.map(r => r.id); st.wtAsked = true; st.sessionDraft = null; st.wt = null; st.daySwipe = null;
           }
           thenFn(all);   // komplettes Ritual bzw. Tag-Flow, alle Aufgaben gleich behandelt
@@ -1476,7 +1504,7 @@
         stepsEl.style.display = "none";
         updateHomebar();
         const open = all.filter(x => !isDoneVal(x[F().done]) && !isWeg(x));
-        const dpi = (dayPlanIds() || []).map(id => open.find(x => x.id === id)).filter(Boolean);
+        const dpi = (dayPlanIds(all) || []).map(id => open.find(x => x.id === id)).filter(Boolean);
         if (!dpi.length) { back(); return; }
         app.innerHTML = `<div class="panel">
           <h2>☀️ „${fmt(r[F().title])}“ in den Tagesplan</h2>
@@ -1494,7 +1522,7 @@
           try {
             await patchRow(r.id, { [F().tagesprio]: pos + 1 }); r[F().tagesprio] = pos + 1;
             for (let i = pos; i < dpi.length; i++) { const np = i + 2; if ((dpi[i][F().tagesprio] || 0) !== np) { await patchRow(dpi[i].id, { [F().tagesprio]: np }); dpi[i][F().tagesprio] = np; } }
-            const ids = dpi.map(x => x.id); ids.splice(pos, 0, r.id); saveDayPlan(ids);
+            const ids = dpi.map(x => x.id); ids.splice(pos, 0, r.id); saveDayPlan(ids, all);
             markKnown([r]);   // 2.58: eingesortiert = gesehen, damit die Aufgabe nicht ewig als "neu" gilt
             back();
           } catch (e) { askDialog({ title: "Speichern fehlgeschlagen", text: e.message }); renderIntakeDayPos(r, all, back); }
@@ -1522,7 +1550,7 @@
         const open = rows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && fmt(r[F().status]) !== "Nicht mehr relevant");   // 2.52: "Mach ich nicht mehr" raus aus dem Prio-Check
         // Tages-Auswahl für heute vorhanden? -> Tag-Check statt Wochen-Prio-Check
         let dayMode = false;
-        const dayRows = (dayPlanIds() || []).map(id => open.find(r => r.id === id)).filter(Boolean);
+        const dayRows = (dayPlanIds(open) || []).map(id => open.find(r => r.id === id)).filter(Boolean);
         let orig;
         if (dayRows.length) { dayMode = true; orig = dayRows; }
         else {
@@ -1584,7 +1612,7 @@
               }
               const selSet = new Set(list);
               for (const r of orig) if (origIds.has(r.id) === true && !selSet.has(r.id) && (r[pf] !== null && r[pf] !== undefined && r[pf] !== "")) { try { await patchRow(r.id, { [pf]: null }); r[pf] = null; } catch (e) { errs.push(fmt(r[F().title]) + ": " + e.message); } }
-              if (dayMode) saveDayPlan(list);
+              if (dayMode) saveDayPlan(list, orig);
               if (errs.length) { document.getElementById("pcErr").textContent = "Speichern fehlgeschlagen – " + errs.join(" · "); btn.disabled = false; btn.textContent = "✅ Speichern & weiter"; return; }
               then();
             };
@@ -1729,7 +1757,7 @@
         // Heutige Session aus dem Planungsmodus: „nur bis hier berücksichtigen"
         let dayPlan = null;
         if (isDay && pr.onlyPlan) {
-          try { const dp = JSON.parse(localStorage.getItem("swipe-planner-dayplan") || "null"); if (dp && dp.date === today) dayPlan = dp.ids; } catch (e) {}
+          dayPlan = dayPlanOf(open);   // 2.60: Tagesplan kommt aus Baserow (Geplant am = heute)
         }
         if (dayPlan) {
           return `<div class="pv"><h2>☀️ Tagesübersicht – Swipe-Planer</h2>
@@ -1893,6 +1921,7 @@
               <div><label>Weg damit (Checkbox)</label><input id="fWg" type="text" value="${F().weg}" /></div>
               <div><label>Ortsunabhängig (Checkbox)</label><input id="fOrts" type="text" value="${F().orts}" /></div>
               <div><label>Weg-Damit-Tag (Datum)</label><input id="fWgTag" type="text" value="${F().wegtag}" /></div>
+              <div><label>Erstgesehen (Datum)</label><input id="fSeen" type="text" value="${F().seen}" /></div>
             </div>
           </details>
           <div class="rowbtn"><button class="primary" id="btnSaveCfg">💾 Speichern</button></div>
@@ -1920,7 +1949,7 @@
           if (cfg.tableUrl && !cfg.tableId) {
             const m2 = cfg.tableUrl.match(/\/table\/(\d+)/); if (m2) cfg.tableId = m2[1];
           }
-          ["Title:title", "Bereich:bereich", "Why:why", "Status:status", "Dd:deadline", "Prio:prio", "Done:done", "Dd2:donedate", "Tp:tagesprio", "Fs:firststep", "Sw:schwergewicht", "Gp:geplant", "Rc:recurring", "Wg:weg", "Orts:orts", "Wt:wegtag"].forEach(p2 => {
+          ["Title:title", "Bereich:bereich", "Why:why", "Status:status", "Dd:deadline", "Prio:prio", "Done:done", "Dd2:donedate", "Tp:tagesprio", "Fs:firststep", "Sw:schwergewicht", "Gp:geplant", "Rc:recurring", "Wg:weg", "Orts:orts", "Wt:wegtag", "Seen:seen"].forEach(p2 => {
             const [id, key] = p2.split(":"); cfg.fields[key] = document.getElementById("f" + id).value.trim();
           });
           saveCfg();
@@ -2759,7 +2788,7 @@
             try { await patchRow(r.id, body); st.pushed++; }
             catch (e) { st.errors.push(r[F().title] + ": " + e.message); }
           }
-          if (st.pushTarget === "day" && st.pushSel.length) saveDayPlan(st.pushSel);   // Tages-Auswahl gilt heute
+          if (st.pushTarget === "day" && st.pushSel.length) saveDayPlan(st.pushSel, st.rows || st.allRows || []);   // Tages-Auswahl gilt heute
           app.innerHTML = `<div class="panel result">
             <h2 class="ok">✓ Fertig!</h2>
             <p style="font-size:14px">${st.pushed} Aufgabe${st.pushed === 1 ? "" : "n"} aktualisiert.</p>
