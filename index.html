@@ -280,7 +280,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.61</div>
+    <div class="ver">Swipe-Planner · Version 2.62</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1039,8 +1039,12 @@
       // Prüft im Hintergrund auf neue (noch nicht gesehene) Aufgaben
       async function checkNewTasks() {
         if (!cfg.token || !cfg.tableId) return;
+        const myRun = ++st.newCheckRun;   // 2.62: Doppel-Banner-Schutz (Boot rendert evtl. zweimal, beide Checks haengen sonst den Banner an)
+        const oldB = document.getElementById("newTasksBanner"); if (oldB) oldB.remove();
+        const oldA = document.getElementById("archBanner"); if (oldA) oldA.remove();
         try {
           const all = await loadRows(false);
+          if (st.newCheckRun !== myRun) return;   // ein neuerer Check ist unterwegs: dieser Lauf verwirft sich selbst
           const known = knownSet(all);
           if (!known.size) { markKnown(all); return; }   // Erster Start (noch nichts gesehen): aktuelle Aufgaben als bekannt speichern, kein Hinweis
           const fresh = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !known.has(String(r.id)));
@@ -1051,6 +1055,7 @@
             const ab = document.createElement("div");
             ab.className = "panel";
             ab.style.cssText = "border:1.5px solid #f59e0b;background:#fffbeb;cursor:pointer;text-align:center;margin-bottom:10px";
+            ab.id = "archBanner";
             ab.innerHTML = `<h2 style="font-size:16px;margin-bottom:4px">📦 ${doneN} erledigte / ausgesonderte Aufgaben in Baserow</h2>` +
               `<p class="desc" style="margin:0">Archivieren &amp; löschen, um Zeilen zu sparen – tippen für die Einstellungen.</p>`;
             ab.onclick = () => { st.view = null; render(); };
@@ -1060,7 +1065,9 @@
           if (!fresh.length || st.view !== "start") return;
           const b = document.createElement("div");
           b.className = "panel";
+          b.id = "newTasksBanner";
           b.style.cssText = "border:1.5px solid #f59e0b;background:#fffbeb;cursor:pointer;text-align:center;margin-bottom:10px";
+          if (st.newCheckRun !== myRun) return;   // 2.62: kein Banner, wenn ein neuerer Check laeuft
           b.innerHTML = `<h2 style="font-size:16px;margin-bottom:4px">🆕 ${fresh.length} neue Aufgabe${fresh.length > 1 ? "n" : ""} dazugekommen</h2>` +
             `<p class="desc" style="margin:0">Über das Formular hinzugefügt und noch nicht eingesortiert – tippen zum Einsortieren.</p>`;
           b.onclick = () => renderNewTasksPanel(fresh, all, continueRitual, false);   // 2.58: neue Auswahl-Liste statt altem Intake
@@ -2999,7 +3006,8 @@
 
 
       render();
-      loadSpecialCfg().then(() => { if (st.view === "start") render(); }).catch(() => {});
+      const spBefore = specialActive();
+      loadSpecialCfg().then(() => { if (st.view === "start" && specialActive() !== spBefore) render(); }).catch(() => {});   // 2.62: kein zweites render() mehr, das den Neue-Aufgaben-Banner verdoppelt
     </script>
   </body>
 </html>
