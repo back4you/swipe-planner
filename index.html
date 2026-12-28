@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.72</div>
+    <div class="ver">Swipe-Planner · Version 2.73</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -809,66 +809,75 @@
         document.getElementById("wtB").onclick = () => { t.lo = Math.floor((t.lo + t.hi) / 2) + 1; renderWorkTournament(); };
       }
 
-      // ---------- Arbeitsmodus: Session planen ----------
+      // ---------- Arbeitsmodus: Session planen (2.73: Heute-drin-Auswahl + Zeitbudget, kein "Bis hier" mehr) ----------
       function renderWorkPlan(allPool) {
         const draft = st.sessionDraft = st.sessionDraft || { endId: null, focusId: allPool[0].id, cutoff: st.workCutoff || horizonDate() };
+        // daySel = Menge der "heute drin"-Aufgaben; falls noch nicht gesetzt (z. B. uebernommene Tages-Reihenfolge): aus order ableiten
+        if (!Array.isArray(draft.daySel)) draft.daySel = (draft.order || []).filter(id => allPool.some(r => r.id === id));
+        draft.endId = null;   // "Bis hier" ist entfallen: die Auswahl laeuft ueber heute-drin-Toggles
         // Deadlines hinter dem Fenster → Hold
         const pool = allPool.filter(r => !r[F().deadline] || ddLE(r[F().deadline], draft.cutoff));
         const held = allPool.filter(r => r[F().deadline] && !ddLE(r[F().deadline], draft.cutoff));
         st.workCutoff = draft.cutoff;
-        // Heute-Swipe berücksichtigen: nur „heute relevant" bleibt in der Planungsliste
-        let selPool = pool, waiting = [];
-        if (draft.daySel) {
-          selPool = pool.filter(r => draft.daySel.includes(r.id));
-          waiting = pool.filter(r => !draft.daySel.includes(r.id));
-        }
-        const pool2 = selPool;
-        if (!pool2.find(r => r.id === draft.focusId)) draft.focusId = pool2.length ? pool2[0].id : null;
-        if (!pool2.length) {
+        const inPool = pool.filter(r => draft.daySel.includes(r.id));
+        const outPool = pool.filter(r => !draft.daySel.includes(r.id));
+        if (!pool.length) {
           app.innerHTML = `<div class="panel" style="text-align:center"><h2>Keine Aufgaben im Fenster</h2>
             <p style="font-size:13.5px;color:#475569">Alle offenen Projekte haben Deadlines nach dem ${fmtDate(draft.cutoff)}. Fenster anpassen oder Feierabend. 😌</p>
             <div class="rowbtn"><button onclick="goHome()">🏠 Startseite</button></div></div>`;
           return;
         }
+        if (!inPool.find(r => r.id === draft.focusId)) draft.focusId = inPool.length ? inPool[0].id : null;
         const orderPos = id => { const i = (draft.order || []).indexOf(id); return i >= 0 ? i + 1 : null; };
-        // Wenn es eine Tages-Reihenfolge gibt: Liste in dieser Reihenfolge zeigen
-        const dispPool = dispPoolOf(pool2, draft);
-        const endIndex = draft.endId ? dispPool.findIndex(r => r.id === draft.endId) : -1;
-        const sessionCount = endIndex >= 0 ? endIndex + 1 : dispPool.length;
-        const endName = endIndex >= 0 ? fmt(dispPool[endIndex][F().title]) : "alle Aufgaben";
-        const daySelInfo = draft.daySel
-          ? `${draft.daySel.length} heute relevant · ${waiting.length} „kann noch warten"`
-          : null;
+        // Wenn es schon eine Tages-Reihenfolge gibt: drin-Aufgaben in dieser Reihenfolge zeigen
+        const dispPool = dispPoolOf(inPool, draft);
+        const fmtMin = m => { m = Math.max(0, Math.round(m)); const h = Math.floor(m / 60), mm = m % 60; return (h ? h + " h " : "") + (mm || !h ? mm + " Min" : ""); };
+        const budgetOf = t => (!t || t <= 0) ? null : Math.round(t * 0.75 / 5) * 5;   // ~25% Puffer fuer Ueberraschungen abgezogen, auf 5 Min gerundet
+        const budgetTxt = () => { const b = budgetOf(draft.freeTime); return b === null ? "" : `🎯 <b>So viel Zeit dürfen die Aufgaben heute in Anspruch nehmen: ${fmtMin(b)}</b>`; };
+        const nameOf = r => `${fmt(r[F().title])}${isHeavy(r) ? " 🐘" : ""}${r[F().geplant] ? ` <span style="font-size:11.5px;color:#7c3aed;font-weight:600">📍 ${fmtDate(r[F().geplant])}</span>` : ""}${r[F().deadline] ? ` <span style="font-size:11.5px;color:${r[F().deadline] < todayISO() ? "#b91c1c;font-weight:700" : "#94a3b8"}">📅 ${fmtDate(r[F().deadline])}</span>` : ""}`;
         app.innerHTML = `<div class="panel">
           <h2>⚡ Arbeitsmodus · Session planen</h2>
-          <label style="margin-top:0">Deadlines nur bis zu diesem Datum berücksichtigen: <span style="font-weight:400;color:#64748b">(voreingestellt: dein Planungshorizont)</span></label>
+          <label style="margin-top:0">⏳ So viel Zeit habe ich heute frei zur Verfügung (Minuten):</label>
+          <input type="number" id="fFreeTime" min="0" step="5" value="${draft.freeTime ?? ""}" placeholder="z. B. 240" style="max-width:120px" />
+          <p class="desc" id="budgetTxt" style="margin-top:6px">${budgetTxt()}</p>
+          <label style="margin-top:12px">Deadlines nur bis zu diesem Datum berücksichtigen: <span style="font-weight:400;color:#64748b">(voreingestellt: dein Planungshorizont)</span></label>
           <input type="date" id="fWorkCutoff" value="${draft.cutoff}" style="max-width:200px" />
-          <p class="desc" style="margin-top:6px">Aufgaben mit späterer Deadline kommen automatisch auf Hold – sie erscheinen heute nicht. Setze mit 🏁 dein Tagesziel („Bis hier“). Danach „Session starten".${daySelInfo ? ` <b>Aktuell gefiltert:</b> ${daySelInfo}.` : ""}</p>
-          <div class="group"><h3>🔥 Heute relevant (${dispPool.length})</h3>
+          <p class="desc" style="margin-top:6px">Wähle pro Aufgabe, ob sie <b>heute drin</b> ist. Danach legst du im Tages-Turnier die Reihenfolge der drin-Aufgaben fest. Aufgaben mit späterer Deadline sind automatisch auf Hold.</p>
+          <div class="group"><h3>☀️ Heute drin (${inPool.length})</h3>
             ${dispPool.map((r, i) => `<div class="item">
               <span class="nr">${orderPos(r.id) ? `⭐${orderPos(r.id)}` : (i + 1)}</span>
-              <span class="name" id="pick_${r.id}" style="${orderPos(r.id) ? "color:#4f46e5;font-weight:600" : ""}">${fmt(r[F().title])}${isHeavy(r) ? " 🐘" : ""}${r[F().geplant] ? ` <span style="font-size:11.5px;color:#7c3aed;font-weight:600">📍 ${fmtDate(r[F().geplant])}</span>` : ""}${r[F().deadline] ? ` <span style="font-size:11.5px;color:${r[F().deadline] < todayISO() ? "#b91c1c;font-weight:700" : "#94a3b8"}">📅 ${fmtDate(r[F().deadline])}</span>` : ""}</span>
-              <button class="endpick" data-id="${r.id}" style="border:1px solid ${endIndex === dispPool.indexOf(r) ? "#4f46e5" : "#cbd5e1"};background:${endIndex === dispPool.indexOf(r) ? "#eef2ff" : "#fff"};font-size:11px;padding:4px 8px;flex:none">🏁 ${endIndex === dispPool.indexOf(r) ? "Tagesziel" : "Bis hier"}</button>
+              <span class="name" id="pick_${r.id}" style="flex:1;${orderPos(r.id) ? "color:#4f46e5;font-weight:600" : ""}">${nameOf(r)}</span>
+              <button class="daytoggle" data-id="${r.id}" style="border:1px solid #34d399;background:#ecfdf5;color:#065f46;font-size:11px;padding:4px 8px;flex:none;cursor:pointer" title="Aus der heutigen Auswahl rausnehmen">☀️ drin</button>
               <button class="wdone" data-id="${r.id}" style="border:none;background:none;font-size:15px;cursor:pointer;flex:none" title="In Baserow als erledigt markieren">✓</button>
-            </div>`).join("")}
+            </div>`).join("") || "<p style='font-size:13px;color:#94a3b8'>Noch keine Aufgabe drin – unten per „➕ rein“ auswählen.</p>"}
           </div>
-          ${waiting.length ? `<div class="group"><h3 style="color:#94a3b8">😴 Kann noch warten (${waiting.length}) – heute nicht drin</h3>
-            ${waiting.map(r => `<div class="item" style="color:#94a3b8"><span class="name" style="text-decoration:line-through">${fmt(r[F().title])}</span>${r[F().deadline] ? `<span style="font-size:12px">📅 ${fmtDate(r[F().deadline])}</span>` : ""}</div>`).join("")}
-          </div>` : (draft.daySel ? "" : "")}
+          ${outPool.length ? `<div class="group"><h3 style="color:#94a3b8">😴 Heute nicht drin (${outPool.length})</h3>
+            ${outPool.map(r => `<div class="item" style="color:#94a3b8">
+              <span class="name" style="flex:1">${nameOf(r)}</span>
+              <button class="daytoggle" data-id="${r.id}" style="border:1px dashed #cbd5e1;background:#f8fafc;color:#475569;font-size:11px;padding:4px 8px;flex:none;cursor:pointer" title="In die heutige Auswahl aufnehmen">➕ rein</button>
+              <button class="wdone" data-id="${r.id}" style="border:none;background:none;font-size:15px;cursor:pointer;flex:none;color:#94a3b8" title="In Baserow als erledigt markieren">✓</button>
+            </div>`).join("")}
+          </div>` : ""}
           ${held.length ? `<div class="group"><h3 style="color:#94a3b8">⏸️ Auf Hold – Deadline nach dem ${fmtDate(draft.cutoff)}</h3>
             ${held.map(r => `<div class="item" style="color:#94a3b8"><span class="name" style="text-decoration:line-through">${fmt(r[F().title])}</span><span style="font-size:12px">📅 ${fmtDate(r[F().deadline])}</span></div>`).join("")}
           </div>` : ""}
-          <div style="font-size:13.5px;padding:8px 0"><b>Heutiges Ziel:</b> bis „${endName}" – ${sessionCount} Aufgabe(n)${(draft.order || []).length ? ` · Tages-Reihenfolge: ${(draft.order || []).length} festgelegt` : ""}</div>
+          <div style="font-size:13.5px;padding:8px 0"><b>☀️ Heute drin:</b> ${inPool.length} Aufgabe(n)${(draft.order || []).length ? ` · Tages-Reihenfolge: ${(draft.order || []).length} festgelegt` : ""}${budgetOf(draft.freeTime) ? ` · Budget: ${fmtMin(budgetOf(draft.freeTime))}` : ""}</div>
           <div class="rowbtn">
-            <button class="primary" id="btnStartSession">${st.forceTournament ? "🏆 Speichern &amp; weiter zum Tages-Turnier" : "✅ Tagesplan speichern &amp; zum Start"}</button>
+            <button class="primary" id="btnStartSession">${st.forceTournament ? "🏆 Weiter zum Tages-Turnier" : "✅ Tagesplan speichern & zum Start"}</button>
           </div>
-          ${draft.daySel ? `<div class="rowbtn" style="margin-top:8px"><button id="btnRedoDaySel2" style="font-size:12px">🔁 Heute-Auswahl ändern (neu swipen)</button></div>` : ""}
+          ${(draft.daySel && draft.daySel.length) ? `<div class="rowbtn" style="margin-top:8px"><button id="btnRedoDaySel2" style="font-size:12px">🔁 Heute-Auswahl ändern (neu swipen)</button></div>` : ""}
         </div>`;
-        document.getElementById("fWorkCutoff").onchange = e => { draft.cutoff = e.target.value || defaultCutoff(); st.workCutoff = draft.cutoff; renderWorkPlan(allPool); };
-        // 2.59: "Mit diesem Task starten" entfernt - Start ist die erste Aufgabe der Reihenfolge; nur noch "Bis hier" (endpick).
+        document.getElementById("fFreeTime").oninput = e => { draft.freeTime = Number(e.target.value) || null; document.getElementById("budgetTxt").innerHTML = budgetTxt(); };
+        document.getElementById("fWorkCutoff").onchange = e => { draft.cutoff = e.target.value || horizonDate(); st.workCutoff = draft.cutoff; renderWorkPlan(allPool); };
+        document.querySelectorAll(".daytoggle").forEach(b => b.onclick = e => {
+          e.stopPropagation();
+          const id = Number(b.dataset.id);   // Baserow-IDs sind Zahlen, data-id liefert Text
+          draft.daySel = draft.daySel.includes(id) ? draft.daySel.filter(x => x !== id) : [...draft.daySel, id];
+          renderWorkPlan(allPool);
+        });
         [["btnRedoDaySel2"]].forEach(([bid]) => {
           const el = document.getElementById(bid);
-          if (el) el.onclick = () => { draft.daySel = null; st.daySwipe = null; startWorkTournament(pool2); };
+          if (el) el.onclick = () => { draft.daySel = null; st.daySwipe = null; startWorkTournament(pool); };
         });
         document.querySelectorAll(".wdone").forEach(b => b.onclick = e => {
           e.stopPropagation();
@@ -884,34 +893,27 @@
               st.allRows = (st.allRows || []).filter(r => r.id !== id);
               const it = b.closest(".item");
               if (it) { it.classList.add("doneanim"); b.textContent = "✅"; }   // 2.70: sichtbare Erledigt-Animation
-              const doneRow = allPool.find(r => r.id === id) || pool2.find(r => r.id === id);
+              const doneRow = allPool.find(r => r.id === id);
               setTimeout(() => askRecurringNext(doneRow, () => renderWorkPlan(allPool.filter(r => r.id !== id))), 600);
             }
           });
         });
-        document.querySelectorAll(".endpick").forEach(b => b.onclick = e => {
-          e.stopPropagation();
-          const id = Number(b.dataset.id);   // Baserow-IDs sind Zahlen, data-id liefert Text
-          draft.endId = draft.endId === id ? null : id;
-          renderWorkPlan(pool);
-        });
         document.getElementById("btnStartSession").onclick = async () => {
           const btn = document.getElementById("btnStartSession");
-          const endIndex = draft.endId ? dispPool.findIndex(r => r.id === draft.endId) : -1;
-          let planIds = dispPool.slice(0, endIndex >= 0 ? endIndex + 1 : dispPool.length).map(r => r.id);
-          // Heute-Swipe: „kann noch warten" bleibt heute draußen
-          if (draft.daySel && draft.daySel.length) planIds = planIds.filter(id => draft.daySel.includes(id));
-          // Tages-Reihenfolge anwenden: festgelegte Reihenfolge zuerst, Rest nach Wochen-Prio danach
+          // 2.73: Der Tagesplan besteht ausschliesslich aus den "heute drin"-Aufgaben - kein "Bis hier"-Limit mehr
           const ord = draft.order || [];
+          let planIds = draft.daySel.filter(id => pool.some(r => r.id === id));
           const ordSet = new Set(ord.filter(id => planIds.includes(id)));
           planIds = [...ord.filter(id => ordSet.has(id)), ...planIds.filter(id => !ordSet.has(id))];
-          // Bei Tages-Turnier: erster der Tages-Reihenfolge ist im Fokus, nicht Wochen-Prio 1
+          if (!planIds.length) {
+            askDialog({ title: "Nichts ausgewählt", text: "Wähle erst mindestens eine Aufgabe als „heute drin“.", buttons: [{ t: "OK", primary: true, v: true }], done: () => {} });
+            return;
+          }
           const focusId = ord.length ? planIds[0] : (draft.focusId && planIds.includes(draft.focusId) ? draft.focusId : planIds[0]);
-          st.session = { planIds, focusId, doneIds: [], endId: draft.endId };
-          st.sessionDraft = null;
-          // Heutige Session für die Druckansicht merken (wie viel heute geplant ist) – inkl. bis-hier-Limit
+          st.session = { planIds, focusId, doneIds: [], endId: null };
+          // Heutige Session fuer die Druckansicht merken (wie viel heute geplant ist)
           saveDayPlan(planIds, st.allRows || pool);
-          // Tages-Reihenfolge in Baserow sichern: erst ALLE bisherigen Werte löschen, dann neu schreiben
+          // Tages-Reihenfolge in Baserow sichern: erst ALLE bisherigen Werte loeschen, dann neu schreiben
           if (ord.length) {
             btn.disabled = true; btn.textContent = "Speichere Tages-Reihenfolge …";
             const tp = F().tagesprio;
@@ -926,11 +928,12 @@
           }
           // Speichern, dann zur\u00fcck ins Hauptmen\u00fc: die Session startet NUR dort (\u26a1 Direkt), nicht doppelt
           st.session = null;
-          if (st.forceTournament) {   // 2.66: aus "Neu machen" kommend ist das Tages-Turnier der feste naechste Schritt
+          if (st.forceTournament) {   // Turnier als naechster Schritt; draft bleibt fuer startWorkTournament erhalten (2.73: sessionDraft wird hier NICHT genullt)
             st.forceTournament = false;
-            startWorkTournament(pool2);
+            startWorkTournament(pool.filter(r => draft.daySel.includes(r.id)));
             return;
           }
+          st.sessionDraft = null; st.wtAsked = false; st.daySwipeThen = null;
           toHome();
         };
       }
