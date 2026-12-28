@@ -280,7 +280,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.66</div>
+    <div class="ver">Swipe-Planner · Version 2.67</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -434,7 +434,10 @@
       const isHeavy = r => { const v = r[F().schwergewicht]; return v === true || v === "true" || v === "TRUE" || v === 1 || v === "1"; };
       const addDaysISO = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
       const isRecurring = r => { const v = r[F().recurring]; return v === true || v === "true" || v === "TRUE" || v === 1 || v === "1"; };
-      const isWeg = r => { const v = r[F().weg]; return v === true || v === "true" || v === "TRUE" || v === 1 || v === "1"; };
+      const isWeg = r => {   // 2.67: "Weg damit" gilt nur, wenn eine Special-Phase aktiv ist - sonst sind die Tasks ganz normale Aufgaben
+        if (!specialActive()) return false;
+        const v = r[F().weg]; return v === true || v === "true" || v === "TRUE" || v === 1 || v === "1";
+      };
       // 2.56: Weg-Damit-Tasks nur mit explizitem Special-Okay loeschbar (Schutz fuer Adventskalender-Tuerrchen)
       const askSpecialOkWeg = titel => new Promise(res => askDialog({
         title: "\u26a0\ufe0f Weg-Damit-Aufgabe!",
@@ -2765,22 +2768,10 @@
       function renderPush() {
         const kept = st.rows.filter(r => st.r1[r.id] === "keep");
         st.pushTarget = st.pushTarget || "period";
-        // 1) Vorher fragen: Was gilt als "dringend"?
-        if (st.urgentDays === undefined || st.urgentDays === null) {
-          app.innerHTML = `<div class="panel">
-            <h2>6 · Final Check · Quadranten</h2>
-            <p class="desc">Was soll für die Eisenhower-Quadranten als <b>dringend</b> gelten?</p>
-            <div class="rowbtn">
-              <button class="primary" data-ud="0">⚠️ Überfällig oder heute</button>
-              <button data-ud="7">📅 Diese Woche (7 Tage)</button>
-              <button data-ud="10">📅 10 Tage</button>
-              <button data-ud="-1">🗓️ Bis zum Planungshorizont (${fmtDate(horizonDate())})</button>
-            </div>
-          </div>`;
-          app.querySelectorAll("[data-ud]").forEach(b => b.onclick = () => { st.urgentDays = Number(b.dataset.ud); render(); });
-          return;
-        }
-        const urgentISO = st.urgentDays === -1 ? horizonDate() : addDaysISO(todayISO(), st.urgentDays);
+        // 2.67: "Dringend" gilt fix als: Deadline (hart) ODER Geplant am liegt im Planungshorizont.
+        // Die fruehere waehlbare Dringend-Frage fuehrte dazu, dass Aufgaben innerhalb des Horizonts
+        // falsch in "Wichtig & nicht dringend" landeten (Bug-Report Sarah).
+        const urgentISO = horizonDate();
         const isUrg = r => ddLE(r[F().deadline], urgentISO) || ddLE(r[F().geplant], urgentISO);
         const isImp = r => st.r2[r.id] === "sehr" || st.r2[r.id] === "now" || (ddLE(r[F().deadline], st.ddCutoff) && st.r2[r.id] === undefined);
         const quads = [
@@ -2805,7 +2796,6 @@
             <div class="rowbtn" style="margin-bottom:10px">
               ${targetBtn("tgtPeriod", "📅 Zeitraum bis " + fmtDate(horizonDate()))}
               ${targetBtn("tgtDay", "☀️ Heutiger Tag")}
-              <button id="btnUrgChange" style="font-size:12px">Dringend: ${st.urgentDays === -1 ? "bis " + fmtDate(horizonDate()) : st.urgentDays === 0 ? "überfällig/heute" : st.urgentDays + " Tage"} ↺</button>
             </div>
             <div class="quads">
               ${quads.map(q => `<div class="qbox ${q.k}"><h4>${q.icon} ${q.name} (${q.rows.length})</h4>
@@ -2826,7 +2816,6 @@
           </div>`;
           document.getElementById("tgtPeriod").onclick = () => { st.pushTarget = "period"; render(); };
           document.getElementById("tgtDay").onclick = () => { st.pushTarget = "day"; render(); };
-          document.getElementById("btnUrgChange").onclick = () => { st.urgentDays = null; render(); };
           document.getElementById("btnClearSel").onclick = () => { st.pushSel = []; render(); };
           document.getElementById("btnToOrder").onclick = () => { st.pushFlow = "order"; render(); };
           // Klick = nur DOM-Update, kein Neu-Rendern: Scroll-Position bleibt erhalten
