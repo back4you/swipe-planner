@@ -280,7 +280,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.62</div>
+    <div class="ver">Swipe-Planner · Version 2.63</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -353,6 +353,7 @@
         return res;
       };
       const advLegacyKey = iso => (iso.slice(5, 7) === "12") ? Number(iso.slice(8, 10)) : null;   // alte localStorage-Advent-Keys waren Dez-Tagnummern
+      const escH = v => { const t = fmt(v) ?? ""; return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); };   // 2.63: globaler HTML-Escaper (esc() existiert nur lokal im CSV-Export)
       async function loadSpecialCfg() {
         st.special = null;
         if (!cfg.token || !cfg.settingsTableId) return null;
@@ -1015,7 +1016,7 @@
           </div>
           ${specialActive() ? `<div class="startcard" id="scAdvent">
             <div class="emo">${spTheme().emoji}</div>
-            <div><div class="t">${esc(spTitle())}</div><div class="d">Täglich ein Türchen: unliebsame Aufgaben weggeschwippert</div></div>
+            <div><div class="t">${escH(spTitle())}</div><div class="d">Täglich ein Türchen: unliebsame Aufgaben weggeschwippert</div></div>
           </div>` : ""}
           <div class="startrow2">
             <div class="startcard small" id="scPrint">
@@ -1119,7 +1120,7 @@
           }
         }
         app.innerHTML = `<div class="panel advent ${spTheme().cls}">
-          <h2>${spTheme().emoji} ${esc(spTitle())}</h2>
+          <h2>${spTheme().emoji} ${escH(spTitle())}</h2>
           ${migOk ? `<div id="migMsg" style="background:rgba(16,185,129,.15);border:1.5px solid #10b981;border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:12.5px">&#10024; ${migOk} alte Türchen nach Baserow übertragen – jetzt auf allen Geräten sichtbar.</div>` : ""}${migFail ? `<div style="background:rgba(239,68,68,.15);border:1.5px solid #ef4444;border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:12.5px">⚠️ ${migFail} alte Türchen konnten nicht übertragen werden (Baserow-Fehler).</div>` : ""}${wegTagMissing ? `<div style="background:rgba(251,191,36,.18);border:1.5px solid #fbbf24;border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:12.5px;line-height:1.5">⚠️ <b>Feld „${F().wegtag}“ fehlt in Baserow!</b><br/>Türchen rasten dann nur auf diesem Gerät ein. Lege in der Baserow-Tabelle ein Datumsfeld „${F().wegtag}“ an – danach halten alle Geräte dieselben Türchen.</div>` : ""}
           <p class="desc">Ein Türchen pro Tag: unliebsame Aufgaben, die du nicht mit ins neue Jahr nehmen willst.</p>
           <div class="adv-grid">
@@ -1970,10 +1971,10 @@
           <p class="desc">Zeitraum, Motto und Design frei wählbar – geräteübergreifend in Baserow gespeichert. Dafür einmalig eine Tabelle „Einstellungen“ mit den Textfeldern „Name“ und „Wert“ anlegen und dem Token die Rechte darauf geben.</p>
           <label>Tabellen-ID der Einstellungen (leer = keine Special-Phase)</label><input id="fSettingsTable" type="text" value="${cfg.settingsTableId}" placeholder="z. B. 789" />
           <div class="grid2">
-            <div><label>Von (Datum)</label><input id="fSpFrom" type="date" value="${esc(spCfg().from || "")}" /></div>
-            <div><label>Bis (Datum)</label><input id="fSpTo" type="date" value="${esc(spCfg().to || "")}" /></div>
+            <div><label>Von (Datum)</label><input id="fSpFrom" type="date" value="${escH(spCfg().from || "")}" /></div>
+            <div><label>Bis (Datum)</label><input id="fSpTo" type="date" value="${escH(spCfg().to || "")}" /></div>
           </div>
-          <label>Motto (Titel der Phase, z. B. „Weg damit!“)</label><input id="fSpMotto" type="text" value="${esc(spCfg().motto || "")}" placeholder="Weg damit!" />
+          <label>Motto (Titel der Phase, z. B. „Weg damit!“)</label><input id="fSpMotto" type="text" value="${escH(spCfg().motto || "")}" placeholder="Weg damit!" />
           <label>Design</label>
           <select id="fSpTheme" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px">
             ${Object.entries(SP_THEMES).map(([k, v]) => `<option value="${k}" ${(spCfg().theme || "advent") === k ? "selected" : ""}>${v.emoji} ${v.label}</option>`).join("")}
