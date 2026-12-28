@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.75</div>
+    <div class="ver">Swipe-Planner · Version 2.76</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1117,7 +1117,8 @@
           if (!known.size) { markKnown(all); return; }   // Erster Start (noch nichts gesehen): aktuelle Aufgaben als bekannt speichern, kein Hinweis
           const fresh = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !known.has(String(r.id)));
           const sd = document.getElementById("scDirect");
-          if (sd) sd.classList.toggle("off", !dayPlanIds(all));   // Direkt-Session gibt's nur mit heutiger Tages-Auswahl
+          const hasDayOrder = all.some(r => !isDoneVal(r[F().done]) && !isWeg(r) && r[F().tagesprio] !== null && r[F().tagesprio] !== undefined && r[F().tagesprio] !== "");   // 2.76: gespeicherte Tagesprio-Reihenfolge reicht ebenfalls
+          if (sd) sd.classList.toggle("off", !(dayPlanIds(all) || hasDayOrder));
           const doneN = all.filter(r => isDoneVal(r[F().done]) || fmt(r[F().status]) === "Nicht mehr relevant").length;
           if (doneN >= 10 && st.view === "start") {
             const ab = document.createElement("div");
@@ -1765,7 +1766,12 @@
         const hasStatus = open.some(r => statusTxt(r));
         const poolAll = hasStatus ? open.filter(r => ["", "Akut relevant"].includes(statusTxt(r))) : open;
         // NUR die bewusst gew\u00e4hlte Tages-Auswahl (\u00f6ffnet via Tag-Push oder gespeicherte Tagesplan, bis-hier-Limit inklusive)
-        const dpi = (dayPlanIds() || []).filter(id => open.find(r => r.id === id));
+        let dpi = (dayPlanIds() || []).filter(id => open.find(r => r.id === id));
+        if (!dpi.length) {   // 2.76: Fallback - gespeicherte Tagesprio-Reihenfolge zaehlt als Direkt-Session
+          const withTp = poolAll.filter(r => r[F().tagesprio] !== null && r[F().tagesprio] !== undefined && r[F().tagesprio] !== "")
+            .sort((a, b) => (Number(a[F().tagesprio]) || 9999) - (Number(b[F().tagesprio]) || 9999));
+          if (withTp.length) dpi = withTp.map(r => r.id);
+        }
         if (!dpi.length) {
           app.innerHTML = `<div class="panel" style="text-align:center">
             <h2>\u2600\ufe0f Noch keine Tages-Auswahl</h2>
