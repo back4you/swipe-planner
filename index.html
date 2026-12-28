@@ -280,7 +280,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.68</div>
+    <div class="ver">Swipe-Planner · Version 2.69</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -605,7 +605,7 @@
           const dpiIds = (dayPlanIds(rows) || []).filter(id => pool.some(r => r.id === id));
           if (dpiIds.length && !st.sessionDraft && !st.wtAsked) {
             // Tages-Auswahl von heute liegt vor -> direkt als Session-Entwurf übernehmen
-            st.sessionDraft = { endId: null, focusId: dpiIds[0], cutoff: st.workCutoff || defaultCutoff(), order: dpiIds };
+            st.sessionDraft = { endId: null, focusId: dpiIds[0], cutoff: st.workCutoff || horizonDate(), order: dpiIds };
             st.wtAsked = true;
             renderWorkPlan(pool); return;
           }
@@ -617,7 +617,7 @@
               // Wahl direkt umsetzen, statt nochmal nach Beibehalten/Neu zu fragen
               if (st.forceNewDayOrder) {
                 st.forceNewDayOrder = false;
-                st.sessionDraft = { endId: null, focusId: null, cutoff: st.workCutoff || defaultCutoff(), order: [] };
+                st.sessionDraft = { endId: null, focusId: null, cutoff: st.workCutoff || horizonDate(), order: [] };
                 startWorkTournament(pool);
                 return;
               }
@@ -629,25 +629,33 @@
                 </div>
                 <div class="rowbtn">
                   <button class="primary" id="btnKeepOrder">✅ Beibehalten</button>
-                  <button id="btnNewOrder">🔄 Neu machen (Turnier)</button>
+                  <button id="btnNewOrder">🔄 Neu machen</button>
                   <button id="btnDropOrder">🗑️ Verwerfen</button>
                 </div>
               </div>`;
-              document.getElementById("btnKeepOrder").onclick = () => { st.sessionDraft = { endId: null, focusId: withTp[0].id, cutoff: st.workCutoff || defaultCutoff(), order: withTp.map(r => r.id) }; renderWorkPlan(pool); };
-              document.getElementById("btnNewOrder").onclick = () => { st.sessionDraft = { endId: null, focusId: null, cutoff: st.workCutoff || defaultCutoff(), order: [] }; startWorkTournament(pool); };
-              document.getElementById("btnDropOrder").onclick = () => { st.sessionDraft = { endId: null, focusId: pool[0].id, cutoff: st.workCutoff || defaultCutoff(), order: [] }; renderWorkPlan(pool); };
+              document.getElementById("btnKeepOrder").onclick = () => {   // 2.69: Uebernehmen = Reihenfolge so lassen, direkt speichern & Home
+                const ids = withTp.map(r => r.id);
+                st.sessionDraft = { endId: null, focusId: ids[0], cutoff: st.workCutoff || horizonDate(), order: ids, daySel: ids };
+                st.wtAsked = true;
+                saveDayPlan(ids, rows);
+                st.sessionDraft = null;
+                toHome();
+              };
+              document.getElementById("btnNewOrder").onclick = () => beginDayPlanning(pool);   // 2.69: Swipe -> Session planen -> Turnier
+              document.getElementById("btnDropOrder").onclick = () => beginDayPlanning(pool);
               return;
             }
           }
           if (st.forceDaySwipe) {   // 2.58: nach "Alles neu planen" direkt in Heute-Swipe + Turnier (inkl. neuer Aufgaben)
             st.forceDaySwipe = false;
-            st.sessionDraft = { endId: null, focusId: null, cutoff: st.workCutoff || defaultCutoff(), order: [], daySel: null };
+            st.sessionDraft = { endId: null, focusId: null, cutoff: st.workCutoff || horizonDate(), order: [], daySel: null };
             st.wt = null; st.daySwipe = null;
             const extraIds = st.forceDaySwipeIds || []; st.forceDaySwipeIds = null;
             const extras = extraIds.map(id => pool.find(r => r.id === id) || (st.allRows || []).find(r => r.id === id)).filter(Boolean).filter(e => !pool.some(p => p.id === e.id));
             startWorkTournament(extras.length ? [...pool, ...extras] : pool);   // neue, evtl. unpriorisierte Tasks mit in die Tages-Planung
             return;
           }
+          if (!st.sessionDraft) { beginDayPlanning(pool); return; }   // 2.69: frischer Start -> Heute-Swipe -> Session planen -> Turnier
           renderWorkPlan(pool); return;
         }
         renderWorkSession(pool);
@@ -661,6 +669,12 @@
             return pos(a.id) - pos(b.id);
           })
         : pool;
+      function beginDayPlanning(pool) {   // 2.69: gewuenschter Tag-Flow: 1. Heute-Swipe, 2. Session planen (Cutoff = Planungshorizont), 3. Tages-Turnier, 4. speichern & Home
+        st.sessionDraft = { endId: null, focusId: null, cutoff: st.workCutoff || horizonDate(), order: [], daySel: null, prioAsked: true };
+        st.wt = null; st.daySwipe = null; st.forceTournament = true;
+        st.daySwipeThen = p => renderWorkPlan(p);   // nach dem Swipe erst "Session planen" zeigen, Turnier kommt danach
+        startWorkTournament(pool);
+      }
       function startWorkTournament(pool) {
         const draft = st.sessionDraft;
         const dispPool = dispPoolOf(pool, draft);
@@ -676,6 +690,7 @@
             .filter(id => st.daySwipe.sel[id] && subset.find(r => r.id === id));
         }
         const todayIds = draft.daySel.filter(id => subset.find(r => r.id === id));
+        if (st.daySwipeThen) { const f = st.daySwipeThen; st.daySwipeThen = null; f(pool); return; }   // 2.69: Swipe abgeschlossen -> weiter zu "Session planen"
         // 2.66: Vor dem Turnier fragen: Reihenfolge vom Planungshorizont (laengere Planung) uebernehmen?
         if (!draft.prioAsked && todayIds.length >= 2) {
           const prioRanked = todayIds.map(id => pool.find(r => r.id === id)).filter(Boolean)
@@ -785,7 +800,7 @@
 
       // ---------- Arbeitsmodus: Session planen ----------
       function renderWorkPlan(allPool) {
-        const draft = st.sessionDraft = st.sessionDraft || { endId: null, focusId: allPool[0].id, cutoff: st.workCutoff || defaultCutoff() };
+        const draft = st.sessionDraft = st.sessionDraft || { endId: null, focusId: allPool[0].id, cutoff: st.workCutoff || horizonDate() };
         // Deadlines hinter dem Fenster → Hold
         const pool = allPool.filter(r => !r[F().deadline] || ddLE(r[F().deadline], draft.cutoff));
         const held = allPool.filter(r => r[F().deadline] && !ddLE(r[F().deadline], draft.cutoff));
@@ -815,7 +830,7 @@
           : null;
         app.innerHTML = `<div class="panel">
           <h2>⚡ Arbeitsmodus · Session planen</h2>
-          <label style="margin-top:0">Deadlines nur bis zu diesem Datum berücksichtigen:</label>
+          <label style="margin-top:0">Deadlines nur bis zu diesem Datum berücksichtigen: <span style="font-weight:400;color:#64748b">(voreingestellt: dein Planungshorizont)</span></label>
           <input type="date" id="fWorkCutoff" value="${draft.cutoff}" style="max-width:200px" />
           <p class="desc" style="margin-top:6px">Aufgaben mit späterer Deadline kommen automatisch auf Hold – sie erscheinen heute nicht. Setze mit 🏁 dein Tagesziel („Bis hier“). Danach „Session starten".${daySelInfo ? ` <b>Aktuell gefiltert:</b> ${daySelInfo}.` : ""}</p>
           <div class="group"><h3>🔥 Heute relevant (${dispPool.length})</h3>
@@ -1691,10 +1706,9 @@
           } else {
             document.getElementById("pcOK").onclick = () => then();
             document.getElementById("pcEdit").onclick = () => {
-              if (dayMode) {   // 2.66: "Neu machen" statt inline-Anpassen: Tagesplan verwerfen -> Session planen -> als fester naechster Schritt das Tages-Turnier
+              if (dayMode) {   // 2.69: "Neu machen" = Tagesplan verwerfen, renderWorkMode startet danach den neuen Tag-Flow (Swipe -> Session planen -> Turnier)
                 clearDayPlan(rows);
-                st.sessionDraft = { endId: null, focusId: null, cutoff: st.workCutoff || defaultCutoff(), order: [], daySel: null };
-                st.wt = null; st.daySwipe = null; st.wtAsked = true; st.forceTournament = true;
+                st.sessionDraft = null; st.wt = null; st.daySwipe = null; st.wtAsked = true; st.daySwipeThen = null;
                 then();
                 return;
               }
@@ -1879,7 +1893,7 @@
         st.rows = []; st.r1 = null; st.r2 = null; st.ddE = null; st.pushSel = null; st.pushTarget = null; st.pushFlow = null; st.pushPreInit = false; st.launchDone = false; st.launchShown = false; st.urgentDays = null; st.ddCutoff = null;
         st.session = null; st.sessionDraft = null; st.daySwipe = null; st.wt = null;
         st.tournament = null; st.finalList = null; st.printRows = null;
-        st.wtAsked = false; st.wmNewAsked = false; st.forceNewDayOrder = false; st.skipPrioCheck = false; st.forceDaySwipe = false; st.forceDaySwipeIds = null; st.forceTournament = false; st.intake = null;   // 2.58: neue Flags mit zurücksetzen
+        st.wtAsked = false; st.wmNewAsked = false; st.forceNewDayOrder = false; st.skipPrioCheck = false; st.forceDaySwipe = false; st.forceDaySwipeIds = null; st.forceTournament = false; st.intake = null; st.daySwipeThen = null;   // 2.58/2.69: neue Flags mit zurücksetzen
         stepsEl.style.display = "";
         render();
       }
@@ -2005,7 +2019,8 @@
               <div><label>Erstgesehen (Datum)</label><input id="fSeen" type="text" value="${F().seen}" /></div>
             </div>
           </details>
-          <h2 style="margin-top:22px">✨ Special-Phase (z. B. Adventskalender)</h2>
+          <div style="border:1px solid #e2e8f0;border-radius:14px;padding:14px 16px;margin:18px 0;background:#f8fafc">
+          <h2 style="margin-top:0">✨ Special-Phase (z. B. Adventskalender)</h2>
           <p class="desc">Zeitraum, Motto und Design frei wählbar – geräteübergreifend in Baserow gespeichert. Dafür einmalig eine Tabelle „Einstellungen“ mit den Textfeldern „Name“ und „Wert“ anlegen und dem Token die Rechte darauf geben.</p>
           <label>Tabellen-ID der Einstellungen (leer = keine Special-Phase)</label><input id="fSettingsTable" type="text" value="${cfg.settingsTableId}" placeholder="z. B. 789" />
           <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:600"><input id="fSpActive" type="checkbox" ${spCfg().active ? "checked" : ""} /> ✨ Phase aktiviert</label>
@@ -2023,9 +2038,9 @@
           <div class="rowbtn"><button id="btnSpSave">💾 Special-Phase speichern</button></div>
           <div class="rowbtn"><button class="danger" id="btnSpOff">🚫 Special-Phase beenden &amp; löschen</button></div>
           <div class="err" id="spErr"></div>
+          </div>
           <div class="rowbtn"><button class="primary" id="btnSaveCfg">💾 Speichern</button></div>
           <div class="rowbtn"><button class="danger" id="btnResetPrios">♻️ Alle Prios zurücksetzen</button></div>
-          <div class="rowbtn"><button id="btnRenumber">🔧 Prio-Werte neu durchnummerieren (repariert kaputte Werte wie 311 oder 8111)</button></div>
           <div class="rowbtn"><button class="primary" id="btnArchive">📦 Erledigte archivieren &amp; löschen <span id="archN" style="font-weight:400"></span></button></div>
           <div class="err" id="resetErr"></div>
           <div class="err" id="setupErr">${st.setupError || ""}</div>
@@ -2196,43 +2211,6 @@
           }
           setTimeout(() => { btn.disabled = false; btn.textContent = "\u267b\ufe0f Alle Prios zur\u00fccksetzen"; }, 3000);
           };
-        };
-        document.getElementById("btnRenumber").onclick = async () => {
-          const btn = document.getElementById("btnRenumber");
-          const errEl = document.getElementById("resetErr");
-          errEl.textContent = "";
-          if (!cfg.token || !cfg.tableId) { errEl.textContent = "Bitte zuerst Token und Tabellen-ID eintragen."; return; }
-          askDialog({
-            title: "Prio-Werte neu durchnummerieren?",
-            text: "Alle offenen Aufgaben mit Prio werden ihrer aktuellen Reihenfolge nach sauber mit 1, 2, 3, ... neu nummeriert. Repariert kaputte Werte (z. B. 311, 8111) aus einem \u00e4lteren Bug. Die Reihenfolge selbst \u00e4ndert sich nicht.",
-            buttons: [{ t: "\u2705 Ja, neu nummerieren", primary: true, v: true }, { t: "Abbrechen", v: false }],
-            done: async v => {
-              if (!v) return;
-              btn.disabled = true; btn.textContent = "Nummeriere neu …";
-              let n = 0; const errs = [];
-              try {
-                const all = await loadRows();
-                const ranked = all
-                  .filter(r => !isDoneVal(r[F().done]) && r[F().prio] !== null && r[F().prio] !== undefined && r[F().prio] !== "")
-                  .sort((a, b) => (Number(a[F().prio]) || 0) - (Number(b[F().prio]) || 0));
-                for (let i = 0; i < ranked.length; i++) {
-                  const np = i + 1;
-                  if (Number(ranked[i][F().prio]) !== np) {
-                    try { await patchRow(ranked[i].id, { [F().prio]: np }); ranked[i][F().prio] = np; n++; }
-                    catch (e) { errs.push(fmt(ranked[i][F().title]) + ": " + e.message); }
-                  }
-                }
-                st.printRows = null;
-                btn.textContent = `\u2713 ${n} Prio-Wert${n === 1 ? "" : "e"} neu nummeriert`;
-                if (errs.length) errEl.textContent = "Teilweise fehlgeschlagen – " + errs.slice(0, 3).join(" · ");
-              } catch (e) {
-                errEl.textContent = "Neunummerierung fehlgeschlagen – " + e.message;
-                btn.disabled = false; btn.textContent = "\U0001f527 Prio-Werte neu durchnummerieren";
-                return;
-              }
-              setTimeout(() => { btn.disabled = false; btn.textContent = "\U0001f527 Prio-Werte neu durchnummerieren (repariert kaputte Werte wie 311 oder 8111)"; }, 4000);
-            }
-          });
         };
       }
 
