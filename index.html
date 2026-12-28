@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.76</div>
+    <div class="ver">Swipe-Planner · Version 2.77</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -835,12 +835,23 @@
         const fmtMin = m => { m = Math.max(0, Math.round(m)); const h = Math.floor(m / 60), mm = m % 60; return (h ? h + " h " : "") + (mm || !h ? mm + " Min" : ""); };
         const budgetOf = t => (!t || t <= 0) ? null : Math.round(t * 0.75 / 5) * 5;   // ~25% Puffer fuer Ueberraschungen abgezogen, auf 5 Min gerundet
         const budgetTxt = () => { const b = budgetOf(draft.freeTime); return b === null ? "" : `🎯 <b>So viel Zeit dürfen die Aufgaben heute in Anspruch nehmen: ${fmtMin(b)}</b>`; };
+        const minsUntil = end => { if (!end) return null; const [h, m] = end.split(":").map(Number); const n = new Date(); const e = new Date(n.getFullYear(), n.getMonth(), n.getDate(), h, m); return Math.round((e - n) / 60000); };   // 2.77: Arbeitszeit-Grenze Feierabend
+        const endTxt = () => {
+          const mu = minsUntil(draft.endTime); const b = budgetOf(draft.freeTime);
+          if (mu === null) return "";
+          let t = `🛑 <b>Feierabend um ${draft.endTime} Uhr</b> – ab jetzt noch ${Math.max(0, mu)} Min.`;
+          if (b !== null) t += b > mu ? ` ⚠️ Dein Aufgaben-Budget (${fmtMin(b)}) passt nicht mehr bis zum Feierabend.` : ` Dein Aufgaben-Budget (${fmtMin(b)}) passt bis dahin. ✅`;
+          return t;
+        };
         const nameOf = r => `${fmt(r[F().title])}${isHeavy(r) ? " 🐘" : ""}${r[F().geplant] ? ` <span style="font-size:11.5px;color:#7c3aed;font-weight:600">📍 ${fmtDate(r[F().geplant])}</span>` : ""}${r[F().deadline] ? ` <span style="font-size:11.5px;color:${r[F().deadline] < todayISO() ? "#b91c1c;font-weight:700" : "#94a3b8"}">📅 ${fmtDate(r[F().deadline])}</span>` : ""}`;
         app.innerHTML = `<div class="panel">
           <h2>⚡ Arbeitsmodus · Session planen</h2>
           <label style="margin-top:0">⏳ So viel Zeit habe ich heute frei zur Verfügung (Minuten):</label>
           <input type="number" id="fFreeTime" min="0" step="5" value="${draft.freeTime ?? ""}" placeholder="z. B. 240" style="max-width:120px" />
           <p class="desc" id="budgetTxt" style="margin-top:6px">${budgetTxt()}</p>
+          <label style="margin-top:10px">🛑 Ich arbeite heute maximal bis (Feierabend):</label>
+          <input type="time" id="fEndTime" value="${draft.endTime || ""}" style="max-width:120px" />
+          <p class="desc" id="endTxt" style="margin-top:6px">${endTxt()}</p>
           <label style="margin-top:12px">Deadlines nur bis zu diesem Datum berücksichtigen: <span style="font-weight:400;color:#64748b">(voreingestellt: dein Planungshorizont)</span></label>
           <input type="date" id="fWorkCutoff" value="${draft.cutoff}" style="max-width:200px" />
           <p class="desc" style="margin-top:6px">Wähle pro Aufgabe, ob sie <b>heute drin</b> ist. Danach legst du im Tages-Turnier die Reihenfolge der drin-Aufgaben fest. Aufgaben mit späterer Deadline sind automatisch auf Hold.</p>
@@ -862,13 +873,14 @@
           ${held.length ? `<div class="group"><h3 style="color:#94a3b8">⏸️ Auf Hold – Deadline nach dem ${fmtDate(draft.cutoff)}</h3>
             ${held.map(r => `<div class="item" style="color:#94a3b8"><span class="name" style="text-decoration:line-through">${fmt(r[F().title])}</span><span style="font-size:12px">📅 ${fmtDate(r[F().deadline])}</span></div>`).join("")}
           </div>` : ""}
-          <div style="font-size:13.5px;padding:8px 0"><b>☀️ Heute drin:</b> ${inPool.length} Aufgabe(n)${(draft.order || []).length ? ` · Tages-Reihenfolge: ${(draft.order || []).length} festgelegt` : ""}${budgetOf(draft.freeTime) ? ` · Budget: ${fmtMin(budgetOf(draft.freeTime))}` : ""}</div>
+          <div style="font-size:13.5px;padding:8px 0"><b>☀️ Heute drin:</b> ${inPool.length} Aufgabe(n)${(draft.order || []).length ? ` · Tages-Reihenfolge: ${(draft.order || []).length} festgelegt` : ""}${budgetOf(draft.freeTime) ? ` · Budget: ${fmtMin(budgetOf(draft.freeTime))}` : ""}${draft.endTime ? ` · 🛑 Feierabend ${draft.endTime}` : ""}</div>
           <div class="rowbtn">
             <button class="primary" id="btnStartSession">${st.forceTournament ? "🏆 Weiter zum Tages-Turnier" : "✅ Tagesplan speichern & zum Start"}</button>
           </div>
           ${(draft.daySel && draft.daySel.length) ? `<div class="rowbtn" style="margin-top:8px"><button id="btnRedoDaySel2" style="font-size:12px">🔁 Heute-Auswahl ändern (neu swipen)</button></div>` : ""}
         </div>`;
-        document.getElementById("fFreeTime").oninput = e => { draft.freeTime = Number(e.target.value) || null; document.getElementById("budgetTxt").innerHTML = budgetTxt(); };
+        document.getElementById("fFreeTime").oninput = e => { draft.freeTime = Number(e.target.value) || null; document.getElementById("budgetTxt").innerHTML = budgetTxt(); document.getElementById("endTxt").innerHTML = endTxt(); };
+        document.getElementById("fEndTime").oninput = e => { draft.endTime = e.target.value || null; document.getElementById("endTxt").innerHTML = endTxt(); };
         document.getElementById("fWorkCutoff").onchange = e => { draft.cutoff = e.target.value || horizonDate(); st.workCutoff = draft.cutoff; renderWorkPlan(allPool); };
         document.querySelectorAll(".daytoggle").forEach(b => b.onclick = e => {
           e.stopPropagation();
