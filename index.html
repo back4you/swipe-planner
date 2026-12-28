@@ -280,7 +280,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.63</div>
+    <div class="ver">Swipe-Planner · Version 2.64</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -2209,7 +2209,9 @@
           { key: "end1",   emo: "🏃‍♀️", t: "Ausdauer #1", d: "Plane deine erste Ausdauer-Session ein – in jeder Woche." },
           { key: "end2",   emo: "🚴‍♀️", t: "Ausdauer #2", d: "Plane deine zweite Ausdauer-Session ein – in jeder Woche." },
           { key: "kraft",  emo: "💪", t: "Kraft", d: "Plane mindestens eine Kraft-Session ein – in jeder Woche." },
-          { key: "social", emo: "👥", t: "Soziale Aktivität", d: "Plane eine soziale Aktivität ein, die zu dir passt. Passt das so? Wenn nicht: jetzt im Kalender ändern." }
+          { key: "social", emo: "👥", t: "Soziale Aktivität", d: "Plane eine soziale Aktivität ein, die zu dir passt. Passt das so? Wenn nicht: jetzt im Kalender ändern." },
+          { key: "offclub", emo: "📵", t: "Offline Club: Aktivitäten gebucht", d: "Habe meine Aktivitäten im Offline Club gebucht – nicht nur geplant, sondern wirklich reserviert.", single: true },
+          { key: "qualtime", emo: "💞", t: "Beziehungs-Quality-Time reserviert", d: "Habe ein festes Fenster für Quality Time mit meinem Herzensmenschen reserviert und im Kalender eingetragen.", single: true }
         ];
         const weeks = Array.from({ length: (st.careWeeks || weeksOfHorizon()) }, (_, i) => i + 1);
         const keyOf = (c, w) => c.single ? c.key : `w${w}_${c.key}`;
