@@ -280,7 +280,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.65</div>
+    <div class="ver">Swipe-Planner · Version 2.66</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -673,6 +673,31 @@
             .filter(id => st.daySwipe.sel[id] && subset.find(r => r.id === id));
         }
         const todayIds = draft.daySel.filter(id => subset.find(r => r.id === id));
+        // 2.66: Vor dem Turnier fragen: Reihenfolge vom Planungshorizont (laengere Planung) uebernehmen?
+        if (!draft.prioAsked && todayIds.length >= 2) {
+          const prioRanked = todayIds.map(id => pool.find(r => r.id === id)).filter(Boolean)
+            .filter(r => r[F().prio] !== null && r[F().prio] !== undefined && r[F().prio] !== "")
+            .sort((a, b) => (Number(a[F().prio]) || 9999) - (Number(b[F().prio]) || 9999));
+          if (prioRanked.length === todayIds.length) {
+            draft.prioAsked = true;
+            askDialog({
+              title: "🏆 Tages-Turnier · Reihenfolge",
+              text: "Deine Prio-Reihenfolge vom Planungshorizont auf die heutigen Aufgaben übernehmen? Bei Ja wird sie direkt als Tages-Reihenfolge gespeichert – bei Nein machst du das Turnier neu.",
+              buttons: [{ t: "✅ Übernehmen & speichern", primary: true, v: true }, { t: "🔄 Neu machen (Turnier)", v: false }],
+              done: async v => {
+                if (!v) { startWorkTournament(pool); return; }
+                draft.order = prioRanked.map(r => r.id);
+                const tp = F().tagesprio;
+                for (let i = 0; i < draft.order.length; i++) {
+                  try { await patchRow(draft.order[i], { [tp]: i + 1 }); const rr = pool.find(x => x.id === draft.order[i]); if (rr) rr[tp] = i + 1; } catch (e) {}
+                }
+                st.wt = null;
+                renderWorkPlan(pool);
+              }
+            });
+            return;
+          }
+        }
         if (todayIds.length < 2) { draft.order = todayIds; renderWorkPlan(pool); return; }
         st.wt = { ranked: [], candidates: todayIds.map(id => pool.find(r => r.id === id)), cur: pool.find(r => r.id === todayIds[0]), lo: 0, hi: 0, log: [], totalCount: todayIds.length, doneCount: 0 };
         renderWorkTournament();
@@ -806,7 +831,7 @@
           </div>` : ""}
           <div style="font-size:13.5px;padding:8px 0"><b>Heutiges Ziel:</b> bis „${endName}" – ${sessionCount} Aufgabe(n)${(draft.order || []).length ? ` · Tages-Reihenfolge: ${(draft.order || []).length} festgelegt` : ""}</div>
           <div class="rowbtn">
-            <button class="primary" id="btnStartSession">✅ Tagesplan speichern &amp; zum Start</button>
+            <button class="primary" id="btnStartSession">${st.forceTournament ? "🏆 Speichern &amp; weiter zum Tages-Turnier" : "✅ Tagesplan speichern &amp; zum Start"}</button>
             <button id="btnWt">🏆 Tages-Turnier</button>
             <button id="btnRnd">🎲 Zufällige Reihenfolge</button>
           </div>
@@ -874,6 +899,11 @@
           }
           // Speichern, dann zur\u00fcck ins Hauptmen\u00fc: die Session startet NUR dort (\u26a1 Direkt), nicht doppelt
           st.session = null;
+          if (st.forceTournament) {   // 2.66: aus "Neu machen" kommend ist das Tages-Turnier der feste naechste Schritt
+            st.forceTournament = false;
+            startWorkTournament(pool2);
+            return;
+          }
           toHome();
         };
       }
@@ -1629,7 +1659,7 @@
             <div class="rowbtn" style="margin-top:10px">
               ${edit
                 ? `<button class="primary" id="pcSave">✅ Speichern &amp; weiter</button><button id="pcCancel" style="font-size:12px">Abbrechen (unverändert weiter)</button>`
-                : `<button class="primary" id="pcOK">✅ Passt so →</button><button id="pcEdit" style="font-size:12px">✏️ Anpassen</button>`}
+                : `<button class="primary" id="pcOK">✅ Passt so →</button><button id="pcEdit" style="font-size:12px">${dayMode ? "🔄 Neu machen" : "✏️ Anpassen"}</button>`}
             </div>
             <div class="err" id="pcErr"></div>
           </div>`;
@@ -1661,7 +1691,16 @@
             };
           } else {
             document.getElementById("pcOK").onclick = () => then();
-            document.getElementById("pcEdit").onclick = () => { edit = true; paint(); };
+            document.getElementById("pcEdit").onclick = () => {
+              if (dayMode) {   // 2.66: "Neu machen" statt inline-Anpassen: Tagesplan verwerfen -> Session planen -> als fester naechster Schritt das Tages-Turnier
+                clearDayPlan(rows);
+                st.sessionDraft = { endId: null, focusId: null, cutoff: st.workCutoff || defaultCutoff(), order: [], daySel: null };
+                st.wt = null; st.daySwipe = null; st.wtAsked = true; st.forceTournament = true;
+                then();
+                return;
+              }
+              edit = true; paint();
+            };
           }
         };
         paint();
@@ -1841,7 +1880,7 @@
         st.rows = []; st.r1 = null; st.r2 = null; st.ddE = null; st.pushSel = null; st.pushTarget = null; st.pushFlow = null; st.pushPreInit = false; st.launchDone = false; st.launchShown = false; st.urgentDays = null; st.ddCutoff = null;
         st.session = null; st.sessionDraft = null; st.daySwipe = null; st.wt = null;
         st.tournament = null; st.finalList = null; st.printRows = null;
-        st.wtAsked = false; st.wmNewAsked = false; st.forceNewDayOrder = false; st.skipPrioCheck = false; st.forceDaySwipe = false; st.forceDaySwipeIds = null; st.intake = null;   // 2.58: neue Flags mit zurücksetzen
+        st.wtAsked = false; st.wmNewAsked = false; st.forceNewDayOrder = false; st.skipPrioCheck = false; st.forceDaySwipe = false; st.forceDaySwipeIds = null; st.forceTournament = false; st.intake = null;   // 2.58: neue Flags mit zurücksetzen
         stepsEl.style.display = "";
         render();
       }
