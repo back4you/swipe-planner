@@ -130,6 +130,10 @@
       .door.dx .d-emo { font-size: 18.5px; }
       .door.dx .adv-done { font-size: 7.5px; padding: 3px 6px; border-width: 1px; }
       .advent-snow { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+      /* 2.61: Special-Phase Designs */
+      .spe-fruehling { background: radial-gradient(circle at 50% -20%, rgba(167,243,208,.35), rgba(167,243,208,.08) 50%, transparent 70%), linear-gradient(165deg, #14532d 0%, #166534 45%, #4d7c0f 100%); border-color: rgba(167,243,208,.45); }
+      .spe-ostern { background: radial-gradient(circle at 50% -20%, rgba(254,215,170,.4), rgba(254,215,170,.08) 50%, transparent 70%), linear-gradient(165deg, #7c2d12 0%, #9a3412 45%, #b45309 100%); border-color: rgba(254,215,170,.45); }
+      .spe-einhorner { background: radial-gradient(circle at 50% -20%, rgba(244,114,182,.4), rgba(244,114,182,.1) 50%, transparent 70%), linear-gradient(165deg, #4c1d95 0%, #6d28d9 50%, #9d174d 100%); border-color: rgba(244,114,182,.5); }
       .snow { position: absolute; top: -14px; animation: snowfall linear infinite; }
       @keyframes advglow { 0%, 100% { box-shadow: 0 0 0 0 rgba(251,191,36,0); } 50% { box-shadow: 0 0 14px 3px rgba(251,191,36,.75); } }
       @keyframes advbob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-4px) rotate(4deg); } }
@@ -276,7 +280,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.60</div>
+    <div class="ver">Swipe-Planner · Version 2.61</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -286,6 +290,7 @@
         token: "",
         tableId: "",
         tableUrl: "",            // Web-URL der Tabelle, z. B. https://baserow.io/database/123/table/456/...
+        settingsTableId: "",      // 2.61: Tabellen-ID der Einstellungen-Tabelle (Name/Wert) fuer die geräteübergreifende Special-Phase
         horizon: "",             // Planungshorizont als Datum („plane bis Tag X"), wird beim Ritualstart abgefragt
         weeks: 2,                // nur noch Fallback, solange kein horizon gesetzt ist
         fields: { title: "Projekt", bereich: "Lebensbereich", why: "Warum wichtig", status: "Status", deadline: "Deadline (hart)", prio: "Prio", done: "Done", tagesprio: "Tagesprio", firststep: "Erster Schritt", schwergewicht: "Schwergewicht", geplant: "Geplant am", recurring: "Recurring", weg: "Weg damit", orts: "Ortsunabhängig", wegtag: "Weg-Damit-Tag", donedate: "Done-Datum", seen: "Erstgesehen" }
@@ -330,6 +335,34 @@
         (async () => { for (const r of all) if (String(r[F().geplant] || "").slice(0, 10) === t) { try { await patchRow(r.id, { [F().geplant]: null }); r[F().geplant] = null; } catch (e) {} } })();
       };
 
+      // ---------- 2.61: Special-Phase (z. B. Adventskalender) - Zeitraum, Motto und Design frei waehlbar, in Baserow gespeichert ----------
+      const SP_THEMES = {
+        advent:    { label: "Advent / Weihnachten", emoji: "\u{1F384}", decor: "\u2744", cls: "" },
+        fruehling: { label: "Fr\u00fchling", emoji: "\u{1F338}", decor: "\u{1F338}", cls: "spe-fruehling" },
+        ostern:    { label: "Ostern", emoji: "\u{1F95A}", decor: "\u{1F95A}", cls: "spe-ostern" },
+        einhorner: { label: "Einh\u00f6rner", emoji: "\u{1F984}", decor: "\u2728", cls: "spe-einhorner" }
+      };
+      const spCfg = () => st.special || {};
+      const spTheme = () => SP_THEMES[spCfg().theme] || SP_THEMES.advent;
+      const specialActive = () => { const sp = st.special; if (!sp || !sp.from || !sp.to) return false; const t = todayISO(); return sp.from <= t && sp.to >= t; };
+      const spTitle = () => spCfg().motto || spTheme().label;
+      const spDays = () => {
+        const res = []; if (!specialActive()) return res;
+        const d = new Date(spCfg().from + "T00:00:00"); const end = new Date(spCfg().to + "T00:00:00");
+        for (; d <= end; d.setDate(d.getDate() + 1)) res.push(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"));
+        return res;
+      };
+      const advLegacyKey = iso => (iso.slice(5, 7) === "12") ? Number(iso.slice(8, 10)) : null;   // alte localStorage-Advent-Keys waren Dez-Tagnummern
+      async function loadSpecialCfg() {
+        st.special = null;
+        if (!cfg.token || !cfg.settingsTableId) return null;
+        try {
+          const data = await api("GET", "/api/database/rows/table/" + cfg.settingsTableId + "/?user_field_names=true&size=200");
+          const row = (data.results || []).find(r => fmt(r.Name) === "specialPhase");
+          if (row) { try { st.special = JSON.parse(fmt(row.Wert) || "{}"); } catch (e) { st.special = null; } }
+        } catch (e) {}
+        return st.special;
+      }
       const api = async (method, path, body) => {
         const res = await fetch(cfg.baseUrl + path, {
           method,
@@ -358,7 +391,7 @@
       let st = {
         step: 0, view: "start", rows: [], r1: null, r2: null, errors: [], pushed: 0,
         r1Queue: [], r1Hist: [], r2Queue: [], r2Hist: [], ddQueue: [], tournament: null,
-        careDone: {}
+        careDone: {}, special: null
       };
       const uidRnd = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
       // Warteschlange pro Lebensbereich: Bereiche in fester Reihenfolge, innerhalb random
@@ -980,9 +1013,9 @@
             <div class="emo">⚡</div>
             <div><div class="t">Direkt Arbeits-Session starten</div><div class="d">Braucht eine gespeicherte Prio oder Tages-Reihenfolge</div></div>
           </div>
-          ${new Date().getMonth() === 11 ? `<div class="startcard" id="scAdvent">
-            <div class="emo">🎄</div>
-            <div><div class="t">Adventskalender</div><div class="d">Unliebsame Aufgaben, die nicht mit ins neue Jahr sollen</div></div>
+          ${specialActive() ? `<div class="startcard" id="scAdvent">
+            <div class="emo">${spTheme().emoji}</div>
+            <div><div class="t">${esc(spTitle())}</div><div class="d">Täglich ein Türchen: unliebsame Aufgaben weggeschwippert</div></div>
           </div>` : ""}
           <div class="startrow2">
             <div class="startcard small" id="scPrint">
@@ -1045,12 +1078,11 @@
       async function renderAdvent() {
         stepsEl.style.display = "none";
         const now = new Date();
-        if (now.getMonth() !== 11 || !cfg.token || !cfg.tableId) { st.view = "start"; render(); return; }   // nur im Dezember (später ggf. erweiterbar)
-        const todayD = now.getDate();
+        if (!specialActive() || !cfg.token || !cfg.tableId) { st.view = "start"; render(); return; }   // 2.61: nur wenn in den Einstellungen eine Special-Phase aktiv ist
         const adv = loadAdvent();   // lokaler Cache/Legacy-Fallback; Quelle der Wahrheit ist Baserow ("Weg-Damit-Tag")
         const isoOfDay = d => now.getFullYear() + "-12-" + String(d).padStart(2, "0");
         const wegTagOf = r => String(r[F().wegtag] || "").slice(0, 10);
-        const rowOfDay = d => (st.adventRows || []).find(r => isWeg(r) && wegTagOf(r) === isoOfDay(d));
+        const rowByIso = iso => (st.adventRows || []).find(r => isWeg(r) && wegTagOf(r) === iso);
         const usedIds = [...(st.adventRows || []).filter(r => isWeg(r) && wegTagOf(r)).map(r => r.id), ...Object.values(adv).map(x => x.taskId)];
         const advPool = (st.adventRows || []).filter(r => isWeg(r) && !isDoneVal(r[F().done]) && !usedIds.includes(r.id));
         // 2.54: Hat die Tabelle das Feld "Weg-Damit-Tag"? Ohne es koennen Tuerchen nicht gerateuebergreifend einrasten.
@@ -1066,6 +1098,7 @@
             const e = adv[d]; if (!e || (!e.taskId && !e.title)) return false;
             const r = (st.adventRows || []).find(x => Number(x.id) === Number(e.taskId)) || byTitle(e.title);
             if (!r || wegTagOf(r)) return false;
+            if (!(isoOfDay(d) >= (spCfg().from || "") && isoOfDay(d) <= (spCfg().to || ""))) return false;   // 2.61: nur migrieren, wenn die aktive Phase diesen Tag abdeckt
             return !(st.adventRows || []).some(x => wegTagOf(x) === isoOfDay(d));
           });
           for (const d of legacyDays) {
@@ -1078,23 +1111,24 @@
                   migOk++; } catch (err) { migFail++; }
           }
         }
-        app.innerHTML = `<div class="panel advent">
-          <h2>🎄 Adventskalender · Weg damit!</h2>
+        app.innerHTML = `<div class="panel advent ${spTheme().cls}">
+          <h2>${spTheme().emoji} ${esc(spTitle())}</h2>
           ${migOk ? `<div id="migMsg" style="background:rgba(16,185,129,.15);border:1.5px solid #10b981;border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:12.5px">&#10024; ${migOk} alte Türchen nach Baserow übertragen – jetzt auf allen Geräten sichtbar.</div>` : ""}${migFail ? `<div style="background:rgba(239,68,68,.15);border:1.5px solid #ef4444;border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:12.5px">⚠️ ${migFail} alte Türchen konnten nicht übertragen werden (Baserow-Fehler).</div>` : ""}${wegTagMissing ? `<div style="background:rgba(251,191,36,.18);border:1.5px solid #fbbf24;border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:12.5px;line-height:1.5">⚠️ <b>Feld „${F().wegtag}“ fehlt in Baserow!</b><br/>Türchen rasten dann nur auf diesem Gerät ein. Lege in der Baserow-Tabelle ein Datumsfeld „${F().wegtag}“ an – danach halten alle Geräte dieselben Türchen.</div>` : ""}
           <p class="desc">Ein Türchen pro Tag: unliebsame Aufgaben, die du nicht mit ins neue Jahr nehmen willst.</p>
           <div class="adv-grid">
-            ${Array.from({ length: 31 - 9 + 1 }, (_, i) => 9 + i).map(d => {
-              const rd = rowOfDay(d);
-              const o = rd ? { taskId: rd.id, title: fmt(rd[F().title]), done: isDoneVal(rd[F().done]) } : (adv[d] || null);
+            ${spDays().map((iso, ix) => {
+              const rd = rowByIso(iso);
+              const lk = advLegacyKey(iso);
+              const o = rd ? { taskId: rd.id, title: fmt(rd[F().title]), done: isDoneVal(rd[F().done]) } : ((lk !== null && adv[lk]) || null);
               if (!o && !advPool.length) return "";   // keine Weg-damit-Aufgaben mehr: Message statt Rest-Tuerchen
-              const cls = "door" + (o ? " open" : (d <= todayD ? (d === todayD ? " todaypulse" : "") : " locked"));
-              return `<div class="${cls}" data-day="${d}">
+              const cls = "door" + (o ? " open" : (iso <= todayISO() ? (iso === todayISO() ? " todaypulse" : "") : " locked"));
+              return `<div class="${cls}" data-n="${ix + 1}" data-iso="${iso}">
                 ${o ? `<div class="door-in ${o.done ? "done" : ""}">
-                        <div class="d-emo">${o.done ? "🎁" : "🔔"}</div>
+                        <div class="d-emo">${o.done ? "🎁" : spTheme().decor}</div>
                         <div class="d-title">${o.title}${o.done ? " ✓" : ""}</div>
-                        ${o.done ? "" : `<button class="adv-done" data-day="${d}">✓ Erledigt</button>`}
+                        ${o.done ? "" : `<button class="adv-done" data-n="${ix + 1}" data-iso="${iso}">✓ Erledigt</button>`}
                       </div>`
-                     : `<div class="d-num">${d}</div>${d <= todayD ? "" : `<div class="d-lock">🔒</div>`}`}
+                     : `<div class="d-num">${ix + 1}</div>${iso <= todayISO() ? "" : `<div class="d-lock">🔒</div>`}`}
               </div>`;
             }).join("")}
             ${!advPool.length ? `<div style="grid-column:1/-1;border-radius:10px;padding:14px;text-align:center;background:linear-gradient(145deg,#10b981,#065f46);border:2px solid #fde68a;font-weight:700">🎉 Super, alle „Weg damit“-Aufgaben erledigt!</div>` : ""}
@@ -1103,26 +1137,26 @@
           <div class="err" id="advErr"></div>
         </div>`;
         const snow = document.querySelector(".advent-snow");
-        if (snow) for (let i = 0; i < 18; i++) { const f = document.createElement("div"); f.className = "snow"; f.textContent = "❄"; f.style.left = (Math.random() * 100) + "%"; f.style.animationDuration = (5 + Math.random() * 7) + "s"; f.style.animationDelay = (Math.random() * 6) + "s"; f.style.fontSize = (8 + Math.random() * 10) + "px"; snow.appendChild(f); }
-        const pickTask = async (d, away) => {
+        if (snow) for (let i = 0; i < 18; i++) { const f = document.createElement("div"); f.className = "snow"; f.textContent = spTheme().decor; f.style.left = (Math.random() * 100) + "%"; f.style.animationDuration = (5 + Math.random() * 7) + "s"; f.style.animationDelay = (Math.random() * 6) + "s"; f.style.fontSize = (8 + Math.random() * 10) + "px"; snow.appendChild(f); }
+        const pickTask = async (iso, away) => {
           const pool = (st.adventRows || []).filter(r => isWeg(r) && !isDoneVal(r[F().done]) && !usedIds.includes(r.id));
-          if (!pool.length) { askDialog({ title: "📦 Keine Türchen mehr", text: "Es sind keine \"Weg damit\"-Aufgaben (mehr) übrig. Genieß den Advent!", buttons: [{ t: "Schön!", primary: true, v: true }] }); return; }
+          if (!pool.length) { askDialog({ title: "📦 Keine Türchen mehr", text: "Es sind keine \"Weg damit\"-Aufgaben (mehr) übrig. Genieß die Zeit!", buttons: [{ t: "Schön!", primary: true, v: true }] }); return; }
           let cand = away ? pool.filter(isOrts) : pool.filter(r => !isOrts(r));
           if (!cand.length) cand = pool;   // Fallback: dann eben ortsungebunden
           const t = cand[Math.floor(Math.random() * cand.length)];
-          try { await patchRow(t.id, { [F().wegtag]: isoOfDay(d) }); t[F().wegtag] = isoOfDay(d); }   // global einrasten: Tag steht in Baserow, gilt auf allen Geraeten
+          try { await patchRow(t.id, { [F().wegtag]: iso }); t[F().wegtag] = iso; }   // global einrasten: Tag steht in Baserow, gilt auf allen Geraeten
           catch (e) { document.getElementById("advErr").textContent = "Speichern fehlgeschlagen – " + e.message + (wegTagMissing ? " (Feld „" + F().wegtag + "“ fehlt wohl in Baserow)" : ""); return; }
-          adv[d] = { taskId: t.id, title: fmt(t[F().title]), done: false };
-          saveAdvent(adv);
+          const lk = advLegacyKey(iso);
+          if (lk !== null) { adv[lk] = { taskId: t.id, title: fmt(t[F().title]), done: false }; saveAdvent(adv); }
           confettiBurst(() => renderAdvent());
         };
         document.querySelectorAll(".door:not(.locked):not(.open)").forEach(dl => dl.onclick = () => {
-          const d = Number(dl.dataset.day);
+          const n = Number(dl.dataset.n); const iso = dl.dataset.iso;
           askDialog({
-            title: `Türchen ${d} öffnen`,
+            title: `Türchen ${n} öffnen`,
             text: "Bist du zu Hause?",
             buttons: [{ t: "🏠 Ja, zu Hause", primary: true, v: "home" }, { t: "🚗 Nein, unterwegs", v: "away" }, { t: "❌ Abbrechen", v: "cancel" }],
-            done: v => { if (v === "cancel") return; pickTask(d, v === "away"); }   // 2.57: X zum Schliessen, Tuerrchen bleibt zu
+            done: v => { if (v === "cancel") return; pickTask(iso, v === "away"); }   // 2.57: X zum Schliessen, Tuerrchen bleibt zu
           });
         });
         document.querySelectorAll(".door.open").forEach(dl => dl.onclick = e => {
@@ -1132,24 +1166,25 @@
           if (!wasDx) dl.classList.add("dx");   // Klick aufs eigene grosse Tuerchen verkleinert es, Klick auf ein anderes wechselt die Vergroesserung
         });
         document.querySelectorAll(".adv-done").forEach(b => b.onclick = async () => {
-          const d = Number(b.dataset.day);
-          const rd = rowOfDay(d);
-          const o = rd ? { taskId: rd.id, done: isDoneVal(rd[F().done]) } : adv[d];
+          const iso = b.dataset.iso;
+          const rd = rowByIso(iso);
+          const lk = advLegacyKey(iso);
+          const o = rd ? { taskId: rd.id, done: isDoneVal(rd[F().done]) } : (lk !== null ? adv[lk] : null);
           if (!o) return;
           b.disabled = true; b.textContent = "…";
           const body = donePatch();
-          if (!rd) body[F().wegtag] = isoOfDay(d);   // Legacy-Eintrag aus localStorage nach Baserow migrieren
+          if (!rd) body[F().wegtag] = iso;   // Legacy-Eintrag aus localStorage nach Baserow migrieren
           try { await patchRow(o.taskId, body); st.printRows = null; }
           catch (e) { document.getElementById("advErr").textContent = "Speichern fehlgeschlagen – " + e.message; b.disabled = false; b.textContent = "✓ Erledigt"; return; }
           const row = (st.adventRows || []).find(r => r.id === o.taskId);
           if (row) { row[F().done] = true; if (F().donedate) row[F().donedate] = todayISO(); }
-          if (adv[d]) { adv[d].done = true; saveAdvent(adv); }
+          if (lk !== null && adv[lk]) { adv[lk].done = true; saveAdvent(adv); }
           confettiBurst(() => renderAdvent());
         });
         // Rückgängig NUR für das heutige Türchen, und nur wenn der Task HEUTE erledigt wurde (Done-Datum = heute). Vergangene Tage bleiben 🎁.
         const bar = document.getElementById("homebar");
         const oldUndo = document.getElementById("btnAdvUndo"); if (oldUndo) oldUndo.remove();
-        const rdToday = rowOfDay(todayD);
+        const rdToday = rowByIso(todayISO());
         const doneToday = rdToday && isDoneVal(rdToday[F().done]) && String(rdToday[F().donedate] || "").slice(0, 10) === todayISO();
         if (doneToday) {
           const ub = document.createElement("button");
@@ -1160,7 +1195,7 @@
             try { await patchRow(rdToday.id, body); st.printRows = null; }
             catch (e) { document.getElementById("advErr").textContent = "Speichern fehlgeschlagen – " + e.message; ub.disabled = false; ub.textContent = "↩️ Rückgängig"; return; }
             rdToday[F().done] = false; if (F().donedate) rdToday[F().donedate] = "";
-            if (adv[todayD]) { adv[todayD].done = false; saveAdvent(adv); }
+            const lkT = advLegacyKey(todayISO()); if (lkT !== null && adv[lkT]) { adv[lkT].done = false; saveAdvent(adv); }
             renderAdvent();
           };
           bar.appendChild(ub);
@@ -1924,6 +1959,22 @@
               <div><label>Erstgesehen (Datum)</label><input id="fSeen" type="text" value="${F().seen}" /></div>
             </div>
           </details>
+          <h2 style="margin-top:22px">✨ Special-Phase (z. B. Adventskalender)</h2>
+          <p class="desc">Zeitraum, Motto und Design frei wählbar – geräteübergreifend in Baserow gespeichert. Dafür einmalig eine Tabelle „Einstellungen“ mit den Textfeldern „Name“ und „Wert“ anlegen und dem Token die Rechte darauf geben.</p>
+          <label>Tabellen-ID der Einstellungen (leer = keine Special-Phase)</label><input id="fSettingsTable" type="text" value="${cfg.settingsTableId}" placeholder="z. B. 789" />
+          <div class="grid2">
+            <div><label>Von (Datum)</label><input id="fSpFrom" type="date" value="${esc(spCfg().from || "")}" /></div>
+            <div><label>Bis (Datum)</label><input id="fSpTo" type="date" value="${esc(spCfg().to || "")}" /></div>
+          </div>
+          <label>Motto (Titel der Phase, z. B. „Weg damit!“)</label><input id="fSpMotto" type="text" value="${esc(spCfg().motto || "")}" placeholder="Weg damit!" />
+          <label>Design</label>
+          <select id="fSpTheme" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px">
+            ${Object.entries(SP_THEMES).map(([k, v]) => `<option value="${k}" ${(spCfg().theme || "advent") === k ? "selected" : ""}>${v.emoji} ${v.label}</option>`).join("")}
+          </select>
+          <p class="desc" id="spStatus" style="margin:6px 0 0">${specialActive() ? "🟢 Diese Phase ist gerade aktiv." : "⚪ Aktuell keine Phase aktiv."}</p>
+          <div class="rowbtn"><button id="btnSpSave">💾 Special-Phase speichern</button></div>
+          <div class="rowbtn"><button class="danger" id="btnSpOff">🚫 Special-Phase beenden &amp; löschen</button></div>
+          <div class="err" id="spErr"></div>
           <div class="rowbtn"><button class="primary" id="btnSaveCfg">💾 Speichern</button></div>
           <div class="rowbtn"><button class="danger" id="btnResetPrios">♻️ Alle Prios zurücksetzen</button></div>
           <div class="rowbtn"><button id="btnRenumber">🔧 Prio-Werte neu durchnummerieren (repariert kaputte Werte wie 311 oder 8111)</button></div>
@@ -1949,12 +2000,45 @@
           if (cfg.tableUrl && !cfg.tableId) {
             const m2 = cfg.tableUrl.match(/\/table\/(\d+)/); if (m2) cfg.tableId = m2[1];
           }
+          cfg.settingsTableId = document.getElementById("fSettingsTable").value.trim();
           ["Title:title", "Bereich:bereich", "Why:why", "Status:status", "Dd:deadline", "Prio:prio", "Done:done", "Dd2:donedate", "Tp:tagesprio", "Fs:firststep", "Sw:schwergewicht", "Gp:geplant", "Rc:recurring", "Wg:weg", "Orts:orts", "Wt:wegtag", "Seen:seen"].forEach(p2 => {
             const [id, key] = p2.split(":"); cfg.fields[key] = document.getElementById("f" + id).value.trim();
           });
           saveCfg();
           st.setupError = "";
           btn.disabled = true; btn.textContent = "✓ Gespeichert";
+          setTimeout(() => { st.view = "start"; render(); }, 600);
+        };
+        document.getElementById("btnSpSave").onclick = async () => {
+          const btn = document.getElementById("btnSpSave"); const errEl = document.getElementById("spErr");
+          const from = document.getElementById("fSpFrom").value; const to = document.getElementById("fSpTo").value;
+          const motto = document.getElementById("fSpMotto").value.trim(); const theme = document.getElementById("fSpTheme").value;
+          errEl.textContent = "";
+          if (!cfg.token) { errEl.textContent = "Bitte zuerst API-Token speichern."; return; }
+          cfg.settingsTableId = document.getElementById("fSettingsTable").value.trim(); saveCfg();
+          if (!cfg.settingsTableId) { errEl.textContent = "Bitte die Tabellen-ID der Einstellungen eintragen (Tabelle „Einstellungen“ mit Feldern „Name“ und „Wert“)."; return; }
+          if (from && to && from > to) { errEl.textContent = "Das Von-Datum liegt nach dem Bis-Datum."; return; }
+          btn.disabled = true; btn.textContent = "Speichere …";
+          try {
+            const val = JSON.stringify({ from, to, motto, theme });
+            const data = await api("GET", "/api/database/rows/table/" + cfg.settingsTableId + "/?user_field_names=true&size=200");
+            const row = (data.results || []).find(r => fmt(r.Name) === "specialPhase");
+            if (row) await api("PATCH", "/api/database/rows/table/" + cfg.settingsTableId + "/" + row.id + "/?user_field_names=true", { Name: "specialPhase", Wert: val });
+            else await api("POST", "/api/database/rows/table/" + cfg.settingsTableId + "/?user_field_names=true", { Name: "specialPhase", Wert: val });
+            await loadSpecialCfg();
+            btn.textContent = "✓ Gespeichert";
+            setTimeout(() => { st.view = "start"; render(); }, 600);
+          } catch (e) { errEl.textContent = "Speichern fehlgeschlagen – " + e.message; btn.disabled = false; btn.textContent = "💾 Special-Phase speichern"; }
+        };
+        document.getElementById("btnSpOff").onclick = async () => {
+          const btn = document.getElementById("btnSpOff"); const errEl = document.getElementById("spErr");
+          errEl.textContent = ""; btn.disabled = true; btn.textContent = "Beende …";
+          try {
+            const data = await api("GET", "/api/database/rows/table/" + cfg.settingsTableId + "/?user_field_names=true&size=200");
+            const row = (data.results || []).find(r => fmt(r.Name) === "specialPhase");
+            if (row) await api("DELETE", "/api/database/rows/table/" + cfg.settingsTableId + "/" + row.id + "/");
+          } catch (e) { errEl.textContent = "Löschen fehlgeschlagen – " + e.message; }
+          st.special = null; btn.textContent = "✓ Beendet";
           setTimeout(() => { st.view = "start"; render(); }, 600);
         };
         const archBtn = document.getElementById("btnArchive");
@@ -2915,6 +2999,7 @@
 
 
       render();
+      loadSpecialCfg().then(() => { if (st.view === "start") render(); }).catch(() => {});
     </script>
   </body>
 </html>
