@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.74</div>
+    <div class="ver">Swipe-Planner · Version 2.75</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -398,8 +398,8 @@
       let st = {
         step: 0, view: "start", rows: [], r1: null, r2: null, errors: [], pushed: 0,
         r1Queue: [], r1Hist: [], r2Queue: [], r2Hist: [], ddQueue: [], tournament: null,
-        careDone: {}, special: null
-      };
+        careDone: {}, special: null, newCheckRun: 0
+      };   // 2.75: newCheckRun initialisiert - ++undefined = NaN machte den Neue-Aufgaben-Banner seit 2.62 unmoeglich (NaN !== NaN)
       const uidRnd = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
       // Warteschlange pro Lebensbereich: Bereiche in fester Reihenfolge, innerhalb random
       const bereichOrder = ["Privat", "Studium", "Arbeit", "Allgemein"];
