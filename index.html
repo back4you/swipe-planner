@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.70</div>
+    <div class="ver">Swipe-Planner · Version 2.71</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1636,6 +1636,10 @@
       }
       function continueWork(all) {
         if (st.skipPrioCheck) { st.skipPrioCheck = false; renderWorkMode(all); return; }   // 2.58: nach "Alles neu planen" direkt in den Tag-Flow
+        // 2.71: Ohne Tages-Auswahl fuer heute KEINEN woechentlichen Prio-Check ("Anpassen") mehr vorschalten -
+        // "Heute planen" startet direkt mit dem Tag-Flow (Reihenfolge-Check bzw. Heute-Swipe).
+        // Mit Tages-Auswahl zeigt der Tages-Check ("Passt so / Neu machen").
+        if (!dayPlanIds(all)) { renderWorkMode(all); return; }
         renderPrioCheck(all, () => renderWorkMode(all));
       }
 
