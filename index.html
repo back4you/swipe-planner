@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.71</div>
+    <div class="ver">Swipe-Planner · Version 2.72</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -732,7 +732,13 @@
         const p = pool.find(r => r.id === id);
         swipeCard({
           row: p,
-          onEdit: () => renderCardDate(p, null),
+          onEdit: () => renderCardDate(p, async () => {   // 2.72: nach Datums-Edit zurueck zur Swipe-Karte UND in Baserow speichern
+            const body = {};
+            if (p._ddChanged) { body[F().deadline] = p[F().deadline] || null; p._ddChanged = false; }
+            if (p._gpChanged) { body[F().geplant] = p[F().geplant] || null; body[F().title] = fmt(p[F().title]); p._gpChanged = false; }
+            if (Object.keys(body).length) { try { await patchRow(p.id, body); } catch (e) { askDialog({ title: "Speichern fehlgeschlagen", text: e.message }); } }
+            renderDaySwipe();
+          }),
           question: "🔥 Was ist heute dran?",
           badge: fmt(p[F().bereich]) || "Ohne Bereich", title: fmt(p[F().title]), why: fmt(p[F().why]),
           firstStep: fmt(p[F().firststep]),
@@ -2583,7 +2589,7 @@
           ${after ? `<p class="desc" style="font-size:12px">Mit Geplant-Datum oder Deadline im Sprint-Fenster überspringt die Aufgabe den weiteren Swipe – wie andere geplante auch.</p>` : ""}
           <div class="rowbtn"><button id="r2back">↩️ Zurück zur Karte</button><button class="primary" id="r2save">Speichern</button></div>
         </div>`;
-        document.getElementById("r2back").onclick = () => render();
+        document.getElementById("r2back").onclick = () => { if (after) after(); else render(); };   // 2.72: mit Callback zurueck zur Karte, nicht ins Hauptmenue
         document.getElementById("r2save").onclick = () => {
           const dd = document.getElementById("r2dd").value;
           const gp = document.getElementById("r2gp").value;
