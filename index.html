@@ -280,7 +280,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.67</div>
+    <div class="ver">Swipe-Planner · Version 2.68</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -344,7 +344,7 @@
       };
       const spCfg = () => st.special || {};
       const spTheme = () => SP_THEMES[spCfg().theme] || SP_THEMES.advent;
-      const specialActive = () => { const sp = st.special; if (!sp || !sp.from || !sp.to) return false; const t = todayISO(); return sp.from <= t && sp.to >= t; };
+      const specialActive = () => { const sp = st.special; if (!sp || !sp.active || !sp.from || !sp.to) return false; const t = todayISO(); return sp.from <= t && sp.to >= t; };   // 2.68: nur aktiv, wenn Häkchen "aktiviert" gesetzt ist
       const spTitle = () => spCfg().motto || spTheme().label;
       const spDays = () => {
         const res = []; if (!specialActive()) return res;
@@ -835,15 +835,11 @@
           <div style="font-size:13.5px;padding:8px 0"><b>Heutiges Ziel:</b> bis „${endName}" – ${sessionCount} Aufgabe(n)${(draft.order || []).length ? ` · Tages-Reihenfolge: ${(draft.order || []).length} festgelegt` : ""}</div>
           <div class="rowbtn">
             <button class="primary" id="btnStartSession">${st.forceTournament ? "🏆 Speichern &amp; weiter zum Tages-Turnier" : "✅ Tagesplan speichern &amp; zum Start"}</button>
-            <button id="btnWt">🏆 Tages-Turnier</button>
-            <button id="btnRnd">🎲 Zufällige Reihenfolge</button>
           </div>
           ${draft.daySel ? `<div class="rowbtn" style="margin-top:8px"><button id="btnRedoDaySel2" style="font-size:12px">🔁 Heute-Auswahl ändern (neu swipen)</button></div>` : ""}
         </div>`;
         document.getElementById("fWorkCutoff").onchange = e => { draft.cutoff = e.target.value || defaultCutoff(); st.workCutoff = draft.cutoff; renderWorkPlan(allPool); };
         // 2.59: "Mit diesem Task starten" entfernt - Start ist die erste Aufgabe der Reihenfolge; nur noch "Bis hier" (endpick).
-        const bWt = document.getElementById("btnWt"); if (bWt) bWt.onclick = () => startWorkTournament(pool2);
-        const bRnd = document.getElementById("btnRnd"); if (bRnd) bRnd.onclick = () => { draft.order = uidRnd(pool2.map(r => r.id)); renderWorkPlan(allPool); };
         [["btnRedoDaySel2"]].forEach(([bid]) => {
           const el = document.getElementById(bid);
           if (el) el.onclick = () => { draft.daySel = null; st.daySwipe = null; startWorkTournament(pool2); };
@@ -2012,6 +2008,8 @@
           <h2 style="margin-top:22px">✨ Special-Phase (z. B. Adventskalender)</h2>
           <p class="desc">Zeitraum, Motto und Design frei wählbar – geräteübergreifend in Baserow gespeichert. Dafür einmalig eine Tabelle „Einstellungen“ mit den Textfeldern „Name“ und „Wert“ anlegen und dem Token die Rechte darauf geben.</p>
           <label>Tabellen-ID der Einstellungen (leer = keine Special-Phase)</label><input id="fSettingsTable" type="text" value="${cfg.settingsTableId}" placeholder="z. B. 789" />
+          <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:600"><input id="fSpActive" type="checkbox" ${spCfg().active ? "checked" : ""} /> ✨ Phase aktiviert</label>
+          <p class="desc" style="margin:2px 0 8px">Ohne Häkchen bleibt die Konfiguration gespeichert, aber die Phase ist pausiert.</p>
           <div class="grid2">
             <div><label>Von (Datum)</label><input id="fSpFrom" type="date" value="${escH(spCfg().from || "")}" /></div>
             <div><label>Bis (Datum)</label><input id="fSpTo" type="date" value="${escH(spCfg().to || "")}" /></div>
@@ -2021,7 +2019,7 @@
           <select id="fSpTheme" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px">
             ${Object.entries(SP_THEMES).map(([k, v]) => `<option value="${k}" ${(spCfg().theme || "advent") === k ? "selected" : ""}>${v.emoji} ${v.label}</option>`).join("")}
           </select>
-          <p class="desc" id="spStatus" style="margin:6px 0 0">${specialActive() ? "🟢 Diese Phase ist gerade aktiv." : "⚪ Aktuell keine Phase aktiv."}</p>
+          <p class="desc" id="spStatus" style="margin:6px 0 0">${spCfg().active ? (specialActive() ? "🟢 Diese Phase ist gerade aktiv." : "🟡 Phase ist aktiviert, aber heute liegt außerhalb des Zeitraums.") : "⚪ Phase ist deaktiviert (Häkchen nicht gesetzt)."}</p>
           <div class="rowbtn"><button id="btnSpSave">💾 Special-Phase speichern</button></div>
           <div class="rowbtn"><button class="danger" id="btnSpOff">🚫 Special-Phase beenden &amp; löschen</button></div>
           <div class="err" id="spErr"></div>
@@ -2062,7 +2060,7 @@
         document.getElementById("btnSpSave").onclick = async () => {
           const btn = document.getElementById("btnSpSave"); const errEl = document.getElementById("spErr");
           const from = document.getElementById("fSpFrom").value; const to = document.getElementById("fSpTo").value;
-          const motto = document.getElementById("fSpMotto").value.trim(); const theme = document.getElementById("fSpTheme").value;
+          const motto = document.getElementById("fSpMotto").value.trim(); const theme = document.getElementById("fSpTheme").value; const active = document.getElementById("fSpActive").checked;   // 2.68
           errEl.textContent = "";
           if (!cfg.token) { errEl.textContent = "Bitte zuerst API-Token speichern."; return; }
           cfg.settingsTableId = document.getElementById("fSettingsTable").value.trim(); saveCfg();
@@ -2070,7 +2068,7 @@
           if (from && to && from > to) { errEl.textContent = "Das Von-Datum liegt nach dem Bis-Datum."; return; }
           btn.disabled = true; btn.textContent = "Speichere …";
           try {
-            const val = JSON.stringify({ from, to, motto, theme });
+            const val = JSON.stringify({ from, to, motto, theme, active });
             const data = await api("GET", "/api/database/rows/table/" + cfg.settingsTableId + "/?user_field_names=true&size=200");
             const row = (data.results || []).find(r => fmt(r.Name) === "specialPhase");
             if (row) await api("PATCH", "/api/database/rows/table/" + cfg.settingsTableId + "/" + row.id + "/?user_field_names=true", { Name: "specialPhase", Wert: val });
