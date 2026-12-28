@@ -270,6 +270,11 @@
       .celebrate .sub { font-size: 13px; color: #64748b; margin-top: 10px; }
       .confetti { position: absolute; top: -12px; width: 9px; height: 14px; border-radius: 2px; animation: fall linear both; }
       @keyframes popIn { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+      /* 2.70: Erledigt-Animation beim DONE-Markieren in "Session planen" */
+      .doneanim { animation: donePop .55s ease forwards; border-radius: 10px; }
+      .doneanim .name { text-decoration: line-through; }
+      .doneanim button { visibility: hidden; }
+      @keyframes donePop { 0% { transform: scale(1); background: #d1fae5; } 45% { transform: scale(1.02); background: #a7f3d0; box-shadow: 0 4px 14px rgba(16,185,129,.35); } 100% { transform: scale(1); background: #d1fae5; opacity: .5; } }
       @keyframes bounce { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
       @keyframes fall { to { transform: translateY(340px) rotate(720deg); opacity: .1; } }
     </style>
@@ -280,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.69</div>
+    <div class="ver">Swipe-Planner · Version 2.70</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -871,8 +876,10 @@
               try { await patchRow(id, donePatch()); st.printRows = null; }
               catch (err) { askDialog({ title: "Speichern fehlgeschlagen", text: err.message }); b.textContent = "✓"; return; }
               st.allRows = (st.allRows || []).filter(r => r.id !== id);
+              const it = b.closest(".item");
+              if (it) { it.classList.add("doneanim"); b.textContent = "✅"; }   // 2.70: sichtbare Erledigt-Animation
               const doneRow = allPool.find(r => r.id === id) || pool2.find(r => r.id === id);
-              askRecurringNext(doneRow, () => renderWorkPlan(allPool.filter(r => r.id !== id)));
+              setTimeout(() => askRecurringNext(doneRow, () => renderWorkPlan(allPool.filter(r => r.id !== id))), 600);
             }
           });
         });
