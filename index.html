@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.73</div>
+    <div class="ver">Swipe-Planner · Version 2.74</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -325,14 +325,15 @@
           if (dp && dp.date === todayISO() && Array.isArray(dp.ids)) { saveDayPlan(dp.ids, rows); return dp.ids; } } catch (e) {}
         return null;
       };
-      const saveDayPlan = async (ids, rows) => {
+      const saveDayPlan = async (ids, rows) => {   // 2.74: gibt Fehlerliste zurueck statt sie stumm zu schlucken
         try { localStorage.setItem("swipe-planner-dayplan", JSON.stringify({ date: todayISO(), ids })); } catch (e) {}
-        const all = rows || st.rows || st.allRows || []; const t = todayISO(); const idset = new Set((ids || []).map(String));
+        const all = rows || st.rows || st.allRows || []; const t = todayISO(); const idset = new Set((ids || []).map(String)); const errs = [];
         for (const r of all) {
           const gp = String(r[F().geplant] || "").slice(0, 10);
-          if (idset.has(String(r.id))) { if (gp !== t) { try { await patchRow(r.id, { [F().geplant]: t }); r[F().geplant] = t; } catch (e) {} } }
-          else if (gp === t) { try { await patchRow(r.id, { [F().geplant]: null }); r[F().geplant] = null; } catch (e) {} }
+          if (idset.has(String(r.id))) { if (gp !== t) { try { await patchRow(r.id, { [F().geplant]: t }); r[F().geplant] = t; } catch (e) { errs.push(fmt(r[F().title]) + ": " + e.message); } } }
+          else if (gp === t) { try { await patchRow(r.id, { [F().geplant]: null }); r[F().geplant] = null; } catch (e) { errs.push(fmt(r[F().title]) + ": " + e.message); } }
         }
+        return errs;
       };
       const clearDayPlan = rows => {
         try { localStorage.removeItem("swipe-planner-dayplan"); } catch (e) {}
@@ -911,30 +912,36 @@
           }
           const focusId = ord.length ? planIds[0] : (draft.focusId && planIds.includes(draft.focusId) ? draft.focusId : planIds[0]);
           st.session = { planIds, focusId, doneIds: [], endId: null };
-          // Heutige Session fuer die Druckansicht merken (wie viel heute geplant ist)
-          saveDayPlan(planIds, st.allRows || pool);
+          const tp = F().tagesprio;
+          // 2.74: SPEICHERN mit Fehleruebernahme statt stummem Schlucken - erst wenn beides durch ist, geht's nach Hause
+          btn.disabled = true; btn.textContent = "Speichere Tagesplan …";
+          const errs = [];
+          // Heutige Session fuer die Druckansicht merken (Geplant am = heute)
+          const dpErrs = await saveDayPlan(planIds, st.allRows || pool);
+          (dpErrs || []).forEach(e => errs.push(e));
           // Tages-Reihenfolge in Baserow sichern: erst ALLE bisherigen Werte loeschen, dann neu schreiben
           if (ord.length) {
-            btn.disabled = true; btn.textContent = "Speichere Tages-Reihenfolge …";
-            const tp = F().tagesprio;
-            try {
-              for (const r of (st.allRows || pool)) {
-                if (r[tp] !== null && r[tp] !== undefined) await patchRow(r.id, { [tp]: null });
-              }
-              for (let i = 0; i < ord.length; i++) await patchRow(ord[i], { [tp]: i + 1 });
-            } catch (e) {
-              askDialog({ title: "Tages-Reihenfolge konnte nicht gespeichert werden", text: e.message });
+            for (const r of (st.allRows || pool)) {
+              if (r[tp] !== null && r[tp] !== undefined) { try { await patchRow(r.id, { [tp]: null }); r[tp] = null; } catch (e) { errs.push(fmt(r[F().title]) + " (loeschen): " + e.message); } }
             }
+            for (let i = 0; i < ord.length; i++) { try { await patchRow(ord[i], { [tp]: i + 1 }); const rr = (st.allRows || pool).find(x => x.id === ord[i]); if (rr) rr[tp] = i + 1; } catch (e) { errs.push(fmt((st.allRows || pool).find(x => x.id === ord[i])?.[F().title] || "#"+ord[i]) + " (Prio " + (i+1) + "): " + e.message); } }
+          }
+          if (errs.length) {
+            btn.disabled = false; btn.textContent = st.forceTournament ? "🏆 Weiter zum Tages-Turnier" : "\u2705 Tagesplan speichern & zum Start";
+            askDialog({ title: "Tagesplan konnte nicht vollstaendig gespeichert werden", text: errs.slice(0, 4).join(" \u00b7 ") + (errs.length > 4 ? " \u2026" : ""), buttons: [{ t: "OK", primary: true, v: true }], done: () => {} });
+            return;
           }
           // Speichern, dann zur\u00fcck ins Hauptmen\u00fc: die Session startet NUR dort (\u26a1 Direkt), nicht doppelt
           st.session = null;
           if (st.forceTournament) {   // Turnier als naechster Schritt; draft bleibt fuer startWorkTournament erhalten (2.73: sessionDraft wird hier NICHT genullt)
             st.forceTournament = false;
+            btn.disabled = false; btn.textContent = "🏆 Weiter zum Tages-Turnier";
             startWorkTournament(pool.filter(r => draft.daySel.includes(r.id)));
             return;
           }
+          btn.textContent = "\u2713 Gespeichert";
           st.sessionDraft = null; st.wtAsked = false; st.daySwipeThen = null;
-          toHome();
+          setTimeout(() => toHome(), 500);   // 2.74: kurzes sichtbares Erfolg-Feedback vor Home
         };
       }
 
