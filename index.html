@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.92</div>
+    <div class="ver">Swipe-Planner · Version 2.93</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1147,7 +1147,11 @@
             const r = (st.masterRows || []).find(x => x.id === id); if (r) r[f] = v;
             const s = document.getElementById("mMsg_" + id);
             if (s) { s.style.display = "block"; s.style.color = "#78716c"; s.textContent = "Speichere …"; }
-            try { await patchRow(id, { [f]: v }); if (s) { s.style.color = "#0d9488"; s.textContent = "Gespeichert ✓"; setTimeout(() => { s.style.display = "none"; }, 2000); } }
+            try {
+              await patchRow(id, { [f]: v });
+              if (f === "Nicht relevant vor") { renderMasterList(box, st.masterQuery); return; }   // 2.93: Hold aufheben/setzen -> Aufgabe springt sofort in die richtige Sektion
+              if (s) { s.style.color = "#0d9488"; s.textContent = "Gespeichert ✓"; setTimeout(() => { s.style.display = "none"; }, 2000); }
+            }
             catch (e) { if (s) { s.style.color = "#dc2626"; s.textContent = "Nicht gespeichert: " + e.message; } }
           };
         });
