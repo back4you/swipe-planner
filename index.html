@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.77</div>
+    <div class="ver">Swipe-Planner · Version 2.78</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -302,7 +302,7 @@
       };
       let cfg = { ...defaults };
       try { const s = localStorage.getItem(CFG_KEY); if (s) cfg = { ...defaults, ...JSON.parse(s), fields: { ...defaults.fields, ...(JSON.parse(s).fields || {}) } }; } catch (e) {}
-      const vs = JSON.parse(localStorage.getItem("vibe-settings") || "null"); const a = vs && vs.apps && vs.apps."swipePlanner"; if (a) { if (a.token) cfg.token = a.token; if (a.tabAufgaben) cfg.tableId = a.tabAufgaben; if (a.tabSpecial) cfg.settingsTableId = a.tabSpecial; } } catch (e) {}
+      try { const vs = JSON.parse(localStorage.getItem("vibe-settings") || "null"); const a = vs && vs.apps && vs.apps."swipePlanner"; if (a) { if (a.token) cfg.token = a.token; if (a.tabAufgaben) cfg.tableId = a.tabAufgaben; if (a.tabSpecial) cfg.settingsTableId = a.tabSpecial; } } catch (e) {}
       const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} };
       // Bekannte Aufgaben-IDs (um neue Tasks zu erkennen, z. B. aus dem Formular)
       // 2.60: Quelle der Wahrheit ist Baserow (Feld "Erstgesehen", Datum) - localStorage nur Cache/Migration
