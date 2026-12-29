@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.83</div>
+    <div class="ver">Swipe-Planner · Version 2.84</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1102,7 +1102,6 @@
         const q = st.masterQuery || "";
         app.innerHTML = `<div class="panel" style="max-width:min(960px,96vw);"><h2>📋 Alle Aufgaben</h2>
           <input id="mSearch" type="search" placeholder="Suchen …" value="${escH(q)}" style="width:100%;padding:10px;border:1px solid #e7e5e4;border-radius:10px;font-size:15px;" />
-          <div id="mStatus" style="margin-top:8px;color:#78716c;font-size:13px;"></div>
           <div id="mList" style="margin-top:10px;"></div>
         </div>`;
         document.getElementById("mSearch").oninput = e => { st.masterQuery = e.target.value; renderMasterList(document.getElementById("mList"), st.masterQuery); };
@@ -1135,9 +1134,10 @@
             if (el.type === "number") v = v === "" ? null : Number(v);
             if (el.dataset.date !== undefined && v === "") v = null;
             const r = (st.masterRows || []).find(x => x.id === id); if (r) r[f] = v;
-            const s = document.getElementById("mStatus"); s.textContent = "Speichere …";
-            try { await patchRow(id, { [f]: v }); s.textContent = "Gespeichert ✓"; }
-            catch (e) { s.textContent = "Nicht gespeichert: " + e.message; }
+            const s = document.getElementById("mMsg_" + id);
+            if (s) { s.style.display = "block"; s.style.color = "#78716c"; s.textContent = "Speichere …"; }
+            try { await patchRow(id, { [f]: v }); if (s) { s.style.color = "#0d9488"; s.textContent = "Gespeichert ✓"; setTimeout(() => { s.style.display = "none"; }, 2000); } }
+            catch (e) { if (s) { s.style.color = "#dc2626"; s.textContent = "Nicht gespeichert: " + e.message; } }
           };
         });
         box.querySelectorAll(".mEditBtn").forEach(btn => {
@@ -1157,18 +1157,20 @@
         return '<div style="border:1px solid #e7e5e4;border-radius:12px;padding:10px;margin:6px 0;background:#fff;">' +
           '<div style="display:flex;align-items:center;gap:8px;">' +
           (st.masterEditId === r.id
-            ? '<input id="mTitleInput" data-mid data-field="' + escH(F().title) + '" value="' + escH(fmt(r[F().title])) + '" placeholder="Name" style="flex:1;font-weight:600;padding:6px;border:1px solid #e7e5e4;border-radius:8px;font-size:14px;" />'
+            ? '<input id="mTitleInput"" data-mid="' + r.id + '" data-field="' + escH(F().title) + '" value="' + escH(fmt(r[F().title])) + '" placeholder="Name" style="flex:1;font-weight:600;padding:6px;border:1px solid #e7e5e4;border-radius:8px;font-size:14px;" />'
             : '<span style="font-weight:600;font-size:14px;flex:1;">' + (escH(fmt(r[F().title])) || '<i style="color:#a8a29e;">(ohne Namen)</i>') + '</span>' +
               '<button class="mEditBtn" data-editid="' + r.id + '" title="Namen bearbeiten" style="border:1px solid #e7e5e4;background:#fff;border-radius:8px;padding:3px 8px;cursor:pointer;font-size:14px;">✏️</button>') +
           '</div>' +
           '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center;">' +
-          '<label ' + lab + '>Geplant am <input data-mid data-field="' + escH(F().geplant) + '" data-date="1" type="date" value="' + d(r[F().geplant]) + '" ' + inp + ' /></label>' +
-          '<label ' + lab + '>Deadline <input data-mid data-field="' + escH(F().deadline) + '" data-date="1" type="date" value="' + d(r[F().deadline]) + '" ' + inp + ' /></label>' +
-          '<label ' + lab + '>Nicht relevant vor <input data-mid data-field="Nicht relevant vor" data-date="1" type="date" value="' + d(r["Nicht relevant vor"]) + '" ' + inp + ' /></label>' +
-          '<label ' + lab + '><input data-mid data-field="' + escH(F().recurring) + '" type="checkbox" ' + (chk(r[F().recurring]) ? "checked" : "") + ' /> Recurring</label>' +
-          '<label ' + lab + '><input data-mid data-field="' + escH(F().weg) + '" type="checkbox" ' + (chk(r[F().weg]) ? "checked" : "") + ' /> Weg damit</label>' +
-          '<label ' + lab + '><input data-mid data-field="' + escH(F().done) + '" type="checkbox" ' + (chk(r[F().done]) ? "checked" : "") + ' /> Erledigt</label>' +
-          '</div></div>';
+          '<label ' + lab + '>Geplant am <input" data-mid="' + r.id + '" data-field="' + escH(F().geplant) + '" data-date="1" type="date" value="' + d(r[F().geplant]) + '" ' + inp + ' /></label>' +
+          '<label ' + lab + '>Deadline <input" data-mid="' + r.id + '" data-field="' + escH(F().deadline) + '" data-date="1" type="date" value="' + d(r[F().deadline]) + '" ' + inp + ' /></label>' +
+          '<label ' + lab + '>Nicht relevant vor <input" data-mid="' + r.id + '" data-field="Nicht relevant vor" data-date="1" type="date" value="' + d(r["Nicht relevant vor"]) + '" ' + inp + ' /></label>' +
+          '<label ' + lab + '><input" data-mid="' + r.id + '" data-field="' + escH(F().recurring) + '" type="checkbox" ' + (chk(r[F().recurring]) ? "checked" : "") + ' /> Recurring</label>' +
+          '<label ' + lab + '><input" data-mid="' + r.id + '" data-field="' + escH(F().weg) + '" type="checkbox" ' + (chk(r[F().weg]) ? "checked" : "") + ' /> Weg damit</label>' +
+          '<label ' + lab + '><input" data-mid="' + r.id + '" data-field="' + escH(F().done) + '" type="checkbox" ' + (chk(r[F().done]) ? "checked" : "") + ' /> Erledigt</label>' +
+          '</div>' +
+          '<div id="mMsg_' + r.id + '" style="display:none;font-size:12px;margin-top:6px;"></div>' +
+          '</div>';
       }
 
       // ---------- Startseite: Was steht an? ----------
