@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.87</div>
+    <div class="ver">Swipe-Planner · Version 2.88</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1188,7 +1188,7 @@
           '</div>';
       }
 
-      // ---------- 1b: Admin-Schritt (2.86, APP-57) ----------
+      // ---------- 1b: Admin-Schritt (APP-57) – gleiches Design wie die Self-Care-Checkliste ----------
       function renderAdminStep() {
         stepsEl.style.display = "none";
         const items = [
@@ -1196,23 +1196,35 @@
           { key: "admarbeit", emo: "⏱️", t: "Arbeitszeit erfasst", d: "Arbeitszeit der letzten Woche erfasst bzw. geprüft." },
           { key: "admtickets", emo: "🎫", t: "Ticket-Review gemacht", d: "Wöchentliches 5-Minuten-Ticket-Review mit Vibe gemacht: neue Tickets und Prio 1–2 geprüft (APP-56)." }
         ];
-        app.innerHTML = `<div class="panel"><h2>2 · Admin 🗂️</h2>
+        const done = k => !!st.careDone[k];
+        const allChecked = items.every(c => done(c.key));
+        app.innerHTML = `<div class="panel">
+          <h2>2 · Admin 🗂️</h2>
           <div style="color:#78716c;font-size:13px;margin-bottom:10px;">Pflichten abseits der Selbstfürsorge – kurz abhaken, dann weiter.</div>
-          ${items.map(c => `<div class="card" style="margin:8px 0;">
-            <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;">
-              <input type="checkbox" class="admchk" data-key="${c.key}" ${st.careDone[c.key] ? "checked" : ""} />
-              <span>${c.emo} <b>${c.t}</b><br /><span style="color:#78716c;font-size:13px;">${c.d}</span></span>
-            </label>
+          ${items.map(c => `<div class="care ${done(c.key) ? "checked" : ""}">
+            <div class="emo">${c.emo}</div>
+            <div class="txt">
+              <div class="t">${c.t}</div>
+              <div class="d">${c.d}</div>
+              <div class="weeks">
+                <label class="wkchip ${done(c.key) ? "on" : ""}">
+                  <input type="checkbox" class="chk" data-key="${c.key}" ${done(c.key) ? "checked" : ""} />
+                  ✓ erledigt
+                </label>
+              </div>
+            </div>
           </div>`).join("")}
-          <button class="btn" id="btnAdminNext" style="margin-top:12px;">Weiter zu Admin →</button>
+          <div class="rowbtn">
+            <button class="primary" id="btnAdminNext" ${allChecked ? "" : "disabled"}>Weiter zu Dubletten →</button>
+          </div>
         </div>`;
-        document.querySelectorAll(".admchk").forEach(chk => {
-          chk.onchange = e => { st.careDone[chk.dataset.key] = chk.checked; };
+        document.querySelectorAll(".care .chk").forEach(chk => {
+          chk.onchange = e => { st.careDone[chk.dataset.key] = chk.checked; render(); };
         });
         document.getElementById("btnAdminNext").onclick = () => { st.adminStep = false; st.step = 2; render(); };
       }
 
-      // ---------- Startseite: Was steht an? ----------
+            // ---------- Startseite: Was steht an? ----------
       function renderStart() {
         stepsEl.style.display = "none";
 
