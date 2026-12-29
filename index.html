@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.79</div>
+    <div class="ver">Swipe-Planner · Version 2.80</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -317,7 +317,7 @@
       }
       // Heutige Tages-Auswahl (Tag-Push oder gestartete Session)
       // 2.60: liegt in Baserow - "Geplant am" = heute markiert den Tagesplan, "Tagesprio" die Reihenfolge; localStorage nur Legacy-Fallback/Migration
-      const dayPlanOf = rows => (rows || []).filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && String(r[F().geplant] || "").slice(0, 10) === todayISO())
+      const dayPlanOf = rows => (rows || []).filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r) && String(r[F().geplant] || "").slice(0, 10) === todayISO())
         .sort((a, b) => (Number(a[F().tagesprio]) || 9999) - (Number(b[F().tagesprio]) || 9999)).map(r => r.id);
       const dayPlanIds = rows => {
         const ids = dayPlanOf(rows || st.rows || st.allRows || []);
@@ -440,6 +440,9 @@
       const F = () => cfg.fields;
       const isHeavy = r => { const v = r[F().schwergewicht]; return v === true || v === "true" || v === "TRUE" || v === 1 || v === "1"; };
       const addDaysISO = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+      // 2.80 (APP-55): "Nicht relevant vor" (Datum) – Aufgaben mit zukuenftigem Datum bleiben allen Entscheidungen (Aktuell-Swipe, Prio-Swipe, Turnier, Push) verborgen.
+      // Defensiv: existiert das Baserow-Feld nicht, ist der Wert leer und die Aufgabe wird wie bisher behandelt.
+      const notYetRelevant = r => { const v = r["Nicht relevant vor"]; if (!v) return false; const m = String(fmt(v)).match(/\d{4}-\d{2}-\d{2}/); return !!m && m[0] > new Date().toISOString().slice(0, 10); };
       const isRecurring = r => { const v = r[F().recurring]; return v === true || v === "true" || v === "TRUE" || v === 1 || v === "1"; };
       const isWeg = r => {   // 2.67: "Weg damit" gilt nur, wenn eine Special-Phase aktiv ist - sonst sind die Tasks ganz normale Aufgaben
         if (!specialActive()) return false;
@@ -1128,9 +1131,9 @@
           if (st.newCheckRun !== myRun) return;   // ein neuerer Check ist unterwegs: dieser Lauf verwirft sich selbst
           const known = knownSet(all);
           if (!known.size) { markKnown(all); return; }   // Erster Start (noch nichts gesehen): aktuelle Aufgaben als bekannt speichern, kein Hinweis
-          const fresh = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !known.has(String(r.id)));
+          const fresh = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r) && !known.has(String(r.id)));
           const sd = document.getElementById("scDirect");
-          const hasDayOrder = all.some(r => !isDoneVal(r[F().done]) && !isWeg(r) && r[F().tagesprio] !== null && r[F().tagesprio] !== undefined && r[F().tagesprio] !== "");   // 2.76: gespeicherte Tagesprio-Reihenfolge reicht ebenfalls
+          const hasDayOrder = all.some(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r) && r[F().tagesprio] !== null && r[F().tagesprio] !== undefined && r[F().tagesprio] !== "");   // 2.76: gespeicherte Tagesprio-Reihenfolge reicht ebenfalls
           if (sd) sd.classList.toggle("off", !(dayPlanIds(all) || hasDayOrder));
           const doneN = all.filter(r => isDoneVal(r[F().done]) || fmt(r[F().status]) === "Nicht mehr relevant").length;
           if (doneN >= 10 && st.view === "start") {
@@ -1575,7 +1578,7 @@
         catch (e) { st.view = null; st.setupError = "Verbindung fehlgeschlagen – " + e.message; render(); return; }
         const known = knownSet(all);
         if (!known.size) { markKnown(all); thenFn(all); return; }   // erster Start: alles gilt als bekannt
-        const fresh = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !known.has(String(r.id)));
+        const fresh = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r) && !known.has(String(r.id)));
         if (!fresh.length) { thenFn(all); return; }
         // 2.58: Nur fragen, wenn es schon eine Struktur gibt; sonst direkt weiter (alle Tasks gleich behandelt)
         if (dayMode) {
@@ -1583,13 +1586,13 @@
           renderNewTasksPanel(fresh, all, thenFn, true);
           return;
         }
-        const hasPrio = all.some(r => !isDoneVal(r[F().done]) && !isWeg(r) && r[F().prio] !== null && r[F().prio] !== undefined && r[F().prio] !== "");
+        const hasPrio = all.some(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r) && r[F().prio] !== null && r[F().prio] !== undefined && r[F().prio] !== "");
         if (!hasPrio) { markKnown(fresh); thenFn(all); return; }   // noch keine Prio-Reihenfolge: komplettes Ritual ohne Vorfrage
         renderNewTasksPanel(fresh, all, thenFn, false);
       }
       // 2.58: "Was willst du mit den neuen Aufgaben machen?" - Liste mit Einzel-Einsortierung, alles-neu-Machen oder Home
       function renderNewTasksPanel(fresh, all, thenFn, dayMode) {
-        const remaining = fresh.filter(r => !isDoneVal(r[F().done]) && !isWeg(r));
+        const remaining = fresh.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r));
         if (!remaining.length) { thenFn(all); return; }
         stepsEl.style.display = "none";
         updateHomebar();
@@ -1656,7 +1659,7 @@
       function continueRitual(all) {
         const seenIds = new Set(all.map(r => r.id));
         (st.rows || []).forEach(r => { if (!seenIds.has(r.id) && !isDoneVal(r[F().done])) all.push(r); });   // 2.32: neu angelegte Recurring-Tasks mitnehmen
-        st.rows = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r));
+        st.rows = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r));
         st.view = null; st.step = 1; stepsEl.style.display = ""; render();
       }
       async function enterWork() {
@@ -1675,7 +1678,7 @@
 
       // ---------- Prio-Check vor jeder Session: "Aktuelle Prio bis X, so lassen?" ----------
       function renderPrioCheck(rows, then) {
-        const open = rows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && fmt(r[F().status]) !== "Nicht mehr relevant");   // 2.52: "Mach ich nicht mehr" raus aus dem Prio-Check
+        const open = rows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r) && fmt(r[F().status]) !== "Nicht mehr relevant");   // 2.52: "Mach ich nicht mehr" raus aus dem Prio-Check
         // Tages-Auswahl für heute vorhanden? -> Tag-Check statt Wochen-Prio-Check
         let dayMode = false;
         const dayRows = (dayPlanIds(open) || []).map(id => open.find(r => r.id === id)).filter(Boolean);
@@ -1774,7 +1777,7 @@
         updateHomebar();
         st.allRows = rows;
         renderPrioCheck(rows, () => {
-        const open = rows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r));
+        const open = rows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r));
         const statusTxt = r => fmt(r[F().status]);
         const hasStatus = open.some(r => statusTxt(r));
         const poolAll = hasStatus ? open.filter(r => ["", "Akut relevant"].includes(statusTxt(r))) : open;
@@ -1816,7 +1819,7 @@
             return;
           }
         }
-        const open = st.printRows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && fmt(r[F().status]) !== "Nicht mehr relevant");   // 2.51: "Mach ich nicht mehr" raus aus der Druckansicht
+        const open = st.printRows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r) && fmt(r[F().status]) !== "Nicht mehr relevant");   // 2.51: "Mach ich nicht mehr" raus aus der Druckansicht
         const isDay = pr.mode === "day";
         const cutISO = horizonDate();
         const html = buildPrintHtml(open, pr, isDay ? todayISO() : cutISO, isDay);
@@ -2276,7 +2279,11 @@
           { key: "social", emo: "👥", t: "Soziale Aktivität", d: "Plane eine soziale Aktivität ein, die zu dir passt. Passt das so? Wenn nicht: jetzt im Kalender ändern." },
           { key: "offclub", emo: "📵", t: "Offline Club: Aktivitäten gebucht", d: "Habe meine Aktivitäten im Offline Club gebucht – nicht nur geplant, sondern wirklich reserviert.", single: true },
           { key: "qualtime", emo: "💞", t: "Beziehungs-Quality-Time reserviert", d: "Habe ein festes Fenster für Quality Time mit meinem Herzensmenschen reserviert und im Kalender eingetragen.", single: true },
-          { key: "connect", emo: "🤝", t: "Connection-Activity", d: "Habe jemanden gefragt, ob er mit mir etwas zusammen macht – Entspannung, USC, Sport, was immer dir einfällt.", single: true }
+          { key: "connect", emo: "🤝", t: "Connection-Activity", d: "Habe jemanden gefragt, ob er mit mir etwas zusammen macht – Entspannung, USC, Sport, was immer dir einfällt.", single: true },
+          // 2.80 (APP-57): Admin-Kategorie – nicht-Self-Care-Pflichten des Montags-Rituals
+          { key: "admconnections", emo: "🫶", t: "Admin: Connections gepflegt", d: "Kontaktpflege erledigt: mindestens einer Herzensperson geschrieben oder telefoniert; My Connections bei Bedarf aktualisiert.", single: true },
+          { key: "admarbeit", emo: "⏱️", t: "Admin: Arbeitszeit erfasst", d: "Arbeitszeit der letzten Woche erfasst bzw. geprüft.", single: true },
+          { key: "admtickets", emo: "🎫", t: "Admin: Ticket-Review gemacht", d: "Wöchentliches 5-Minuten-Ticket-Review mit Vibe gemacht: neue Tickets und Prio 1–2 geprüft (APP-56).", single: true }
         ];
         const weeks = Array.from({ length: (st.careWeeks || weeksOfHorizon()) }, (_, i) => i + 1);
         const keyOf = (c, w) => c.single ? c.key : `w${w}_${c.key}`;
@@ -2393,7 +2400,7 @@
             }
           });
         });
-        document.getElementById("btnReload").onclick = async () => { st.rows = (await loadRows()).filter(r => !isDoneVal(r[F().done]) && !isWeg(r)); render(); };
+        document.getElementById("btnReload").onclick = async () => { st.rows = (await loadRows()).filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r)); render(); };
         document.getElementById("btnNext").onclick = () => {
           st.r1Queue = queueByBereich(st.rows);
           st.r1 = {}; st.r1Hist = []; st.step = 3; render();
