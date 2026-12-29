@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.86</div>
+    <div class="ver">Swipe-Planner · Version 2.87</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1144,6 +1144,18 @@
         box.querySelectorAll(".mEditBtn").forEach(btn => {
           btn.onclick = () => { st.masterEditId = Number(btn.dataset.editid); renderMasterList(box, st.masterQuery); const ti0 = document.getElementById("mTitleInput"); if (ti0) { ti0.focus(); ti0.select(); } };
         });
+        box.querySelectorAll(".mDoneBtn").forEach(btn => {
+          btn.onclick = async () => {
+            const id = Number(btn.dataset.doneid);
+            const s = document.getElementById("mMsg_" + id);
+            if (s) { s.style.display = "block"; s.style.color = "#78716c"; s.textContent = "Speichere …"; }
+            try {
+              await patchRow(id, { [F().done]: true });
+              st.masterRows = (st.masterRows || []).filter(r => r.id !== id);
+              renderMasterList(box, st.masterQuery);
+            } catch (e) { if (s) { s.style.color = "#dc2626"; s.textContent = "Nicht gespeichert: " + e.message; } }
+          };
+        });
         const ti = document.getElementById("mTitleInput");
         if (ti) {
           ti.addEventListener("keydown", e => { if (e.key === "Enter") ti.blur(); });
@@ -1153,14 +1165,16 @@
       function rowMasterHtml(r) {
         const d = v => { const m = String(v || "").match(/\d{4}-\d{2}-\d{2}/); return m ? m[0] : ""; };
         const chk = v => v === true || v === "true" || v === 1 || v === "1";
+        const overdue = d(r[F().deadline]) && d(r[F().deadline]) < new Date().toISOString().slice(0, 10);   // 2.87: Frist ueberschritten -> rot
         const inp = 'style="padding:6px;border:1px solid #e7e5e4;border-radius:8px;font-size:13px;"';
         const lab = 'style="font-size:12px;color:#78716c;display:flex;gap:4px;align-items:center;"';
-        return '<div style="border:1px solid #e7e5e4;border-radius:12px;padding:10px;margin:6px 0;background:#fff;">' +
+        return '<div style="border:1px solid ' + (overdue ? "#dc2626" : "#e7e5e4") + ';border-radius:12px;padding:10px;margin:6px 0;background:#fff;' + (overdue ? "box-shadow:0 0 0 1px #dc2626;" : "") + '">' +
           '<div style="display:flex;align-items:center;gap:8px;">' +
           (st.masterEditId === r.id
             ? '<input id="mTitleInput" data-mid="' + r.id + '" data-field="' + escH(F().title) + '" value="' + escH(fmt(r[F().title])) + '" placeholder="Name" style="flex:1;font-weight:600;padding:6px;border:1px solid #e7e5e4;border-radius:8px;font-size:14px;" />'
             : '<span style="font-weight:600;font-size:14px;flex:1;">' + (escH(fmt(r[F().title])) || '<i style="color:#a8a29e;">(ohne Namen)</i>') + '</span>' +
-              '<button class="mEditBtn" data-editid="' + r.id + '" title="Namen bearbeiten" style="border:1px solid #e7e5e4;background:#fff;border-radius:8px;padding:3px 8px;cursor:pointer;font-size:14px;">✏️</button>') +
+              '<button class="mEditBtn" data-editid="' + r.id + '" title="Namen bearbeiten" style="border:1px solid #e7e5e4;background:#fff;border-radius:8px;padding:3px 8px;cursor:pointer;font-size:14px;">✏️</button>' +
+              '<button class="mDoneBtn" data-doneid="' + r.id + '" title="Als erledigt markieren" style="border:1px solid #e7e5e4;background:#fff;border-radius:8px;padding:3px 8px;cursor:pointer;font-size:14px;">✅</button>') +
           '</div>' +
           '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center;">' +
           '<label ' + lab + '>Geplant am <input data-mid="' + r.id + '" data-field="' + escH(F().geplant) + '" data-date="1" type="date" value="' + d(r[F().geplant]) + '" ' + inp + ' /></label>' +
@@ -1168,7 +1182,7 @@
           '<label ' + lab + '>Nicht relevant vor <input data-mid="' + r.id + '" data-field="Nicht relevant vor" data-date="1" type="date" value="' + d(r["Nicht relevant vor"]) + '" ' + inp + ' /></label>' +
           '<label ' + lab + '><input data-mid="' + r.id + '" data-field="' + escH(F().recurring) + '" type="checkbox" ' + (chk(r[F().recurring]) ? "checked" : "") + ' /> Recurring</label>' +
           '<label ' + lab + '><input data-mid="' + r.id + '" data-field="' + escH(F().weg) + '" type="checkbox" ' + (chk(r[F().weg]) ? "checked" : "") + ' /> Weg damit</label>' +
-          '<label ' + lab + '><input data-mid="' + r.id + '" data-field="' + escH(F().done) + '" type="checkbox" ' + (chk(r[F().done]) ? "checked" : "") + ' /> Erledigt</label>' +
+          
           '</div>' +
           '<div id="mMsg_' + r.id + '" style="display:none;font-size:12px;margin-top:6px;"></div>' +
           '</div>';
