@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.88</div>
+    <div class="ver">Swipe-Planner · Version 2.89</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -537,7 +537,7 @@
       const stepsEl = document.getElementById("steps");
       function renderSteps() {
         const idx = stepIdx();
-        const skippable = st.step >= 1 && st.step <= 6 && !st.ended;
+        const skippable = (st.adminStep || (st.step >= 1 && st.step <= 6)) && !st.ended;
         stepsEl.innerHTML = `<div class="progwrap">
           <div class="proglabel"><span>Schritt ${idx + 1} von ${STEPS.length} · ${STEPS[idx]}</span>
             ${skippable ? `<button class="skipmini" id="pbSkipStep" title="Diesen Schritt überspringen">Zum nächsten Schritt springen</button>` : ""}</div>
@@ -1071,7 +1071,7 @@
         if (st.view === "ovmenu") { renderOvMenu(); return; }
         if (st.view === "master") { renderMaster(); return; }
         if (st.view === "advent") { renderAdvent(); return; }
-        if (st.adminStep) { renderAdminStep(); return; }
+        if (st.adminStep) { stepsEl.style.display = ""; renderSteps(); renderAdminStep(); return; }
         stepsEl.style.display = (st.step === 0 || st.mode === "work") ? "none" : "";
         renderSteps();
         ({ 0: renderSetup, 1: renderWellbeing, 2: renderDedupe, 3: renderR1, 4: renderDeadlines, 5: renderR2, 6: renderTournament, 7: renderPush })[st.step]();
@@ -1190,7 +1190,6 @@
 
       // ---------- 1b: Admin-Schritt (APP-57) – gleiches Design wie die Self-Care-Checkliste ----------
       function renderAdminStep() {
-        stepsEl.style.display = "none";
         const items = [
           { key: "admconnections", emo: "🫶", t: "Connections gepflegt", d: "Kontaktpflege erledigt: mindestens einer Herzensperson geschrieben oder telefoniert; My Connections bei Bedarf aktualisiert." },
           { key: "admarbeit", emo: "⏱️", t: "Arbeitszeit erfasst", d: "Arbeitszeit der letzten Woche erfasst bzw. geprüft." },
@@ -2116,6 +2115,7 @@
         toHome();
       }
       function skipStep() {
+        if (st.adminStep) { st.adminStep = false; st.step = 2; render(); return; }   // 2.89: Admin ueberspringbar
         switch (st.step) {
           case 1: st.adminStep = true; render(); break;                       // Kalender überspringen
           case 2: st.r1 = st.r1 || {}; st.r1Hist = []; st.r1Queue = queueByBereich(st.rows); st.step = 3; break;   // Dubletten überspringen, aber Swipe-Status sauber initialisieren (sonst Crash in renderDeadlines)
