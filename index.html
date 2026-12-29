@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.93</div>
+    <div class="ver">Swipe-Planner · Version 2.94</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1149,7 +1149,7 @@
             if (s) { s.style.display = "block"; s.style.color = "#78716c"; s.textContent = "Speichere …"; }
             try {
               await patchRow(id, { [f]: v });
-              if (f === "Nicht relevant vor") { renderMasterList(box, st.masterQuery); return; }   // 2.93: Hold aufheben/setzen -> Aufgabe springt sofort in die richtige Sektion
+              if (f === "Nicht relevant vor" || f === F().deadline) { renderMasterList(box, st.masterQuery); return; }   // 2.93/2.94: Hold oder Deadline geaendert -> Liste sofort neu bewerten/sortieren
               if (s) { s.style.color = "#0d9488"; s.textContent = "Gespeichert ✓"; setTimeout(() => { s.style.display = "none"; }, 2000); }
             }
             catch (e) { if (s) { s.style.color = "#dc2626"; s.textContent = "Nicht gespeichert: " + e.message; } }
@@ -1182,7 +1182,7 @@
         const overdue = d(r[F().deadline]) && d(r[F().deadline]) < new Date().toISOString().slice(0, 10);   // 2.87: Frist ueberschritten -> rot
         const inp = 'style="padding:6px;border:1px solid #e7e5e4;border-radius:8px;font-size:13px;"';
         const lab = 'style="display:flex;flex-direction:column;gap:3px;border:1px solid #e7e5e4;border-radius:10px;padding:6px 8px;font-size:11px;color:#78716c;"';   // 2.90: Label fest seinem Feld zugeordnet
-        return '<div style="border:1px solid ' + (overdue ? "#dc2626" : "#e7e5e4") + ';border-radius:12px;padding:10px;margin:6px 0;background:#fff;' + (overdue ? "box-shadow:0 0 0 1px #dc2626;" : "") + '">' +
+        return '<div style="border:1px solid #e7e5e4;border-radius:12px;padding:10px;margin:6px 0;background:#fff;">' +
           '<div style="display:flex;align-items:center;gap:8px;">' +
           (st.masterEditId === r.id
             ? '<input id="mTitleInput" data-mid="' + r.id + '" data-field="' + escH(F().title) + '" value="' + escH(fmt(r[F().title])) + '" placeholder="Name" style="flex:1;font-weight:600;padding:6px;border:1px solid #e7e5e4;border-radius:8px;font-size:14px;" />'
@@ -1192,7 +1192,7 @@
           '</div>' +
           '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center;">' +
           '<label ' + lab + '>Geplant am <input data-mid="' + r.id + '" data-field="' + escH(F().geplant) + '" data-date="1" type="date" value="' + d(r[F().geplant]) + '" ' + inp + ' /></label>' +
-          '<label ' + lab + '>Deadline <input data-mid="' + r.id + '" data-field="' + escH(F().deadline) + '" data-date="1" type="date" value="' + d(r[F().deadline]) + '" ' + inp + ' /></label>' +
+          '<label ' + (overdue ? 'style="display:flex;flex-direction:column;gap:3px;border:1px solid #dc2626;border-radius:10px;padding:6px 8px;font-size:11px;color:#dc2626;font-weight:600;"' : lab) + '>Deadline <input data-mid="' + r.id + '" data-field="' + escH(F().deadline) + '" data-date="1" type="date" value="' + d(r[F().deadline]) + '" style="padding:6px;border:1px solid ' + (overdue ? "#dc2626" : "#e7e5e4") + ';border-radius:8px;font-size:13px;' + (overdue ? "color:#dc2626;font-weight:600;" : "") + '" /></label>' +
           '<label ' + lab + '>Nicht relevant vor <input data-mid="' + r.id + '" data-field="Nicht relevant vor" data-date="1" type="date" value="' + d(r["Nicht relevant vor"]) + '" ' + inp + ' /></label>' +
           '<label style="display:flex;gap:6px;align-items:center;border:1px solid #e7e5e4;border-radius:10px;padding:6px 10px;font-size:15px;cursor:pointer;" title="Wiederkehrende Aufgabe"><input data-mid="' + r.id + '" data-field="' + escH(F().recurring) + '" type="checkbox" ' + (chk(r[F().recurring]) ? "checked" : "") + ' /> 🔄</label>' +
           '<label style="display:flex;gap:6px;align-items:center;border:1px solid #e7e5e4;border-radius:10px;padding:6px 10px;font-size:13px;cursor:pointer;"><input data-mid="' + r.id + '" data-field="' + escH(F().weg) + '" type="checkbox" ' + (chk(r[F().weg]) ? "checked" : "") + ' /> 🗑️</label>' +
