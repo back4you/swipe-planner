@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.85</div>
+    <div class="ver">Swipe-Planner · Version 2.86</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -394,8 +394,8 @@
       const patchRow = (id, body) => api("PATCH", "/api/database/rows/table/" + cfg.tableId + "/" + id + "/?user_field_names=true", body);
 
       // ---------- State ----------
-      const STEPS = ["Self-Care", "Dubletten", "Aktuell-Swipe", "Deadlines", "Prio-Swipe", "Final Check"];
-      const stepIdx = () => ({ 0: 0, 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 7: 5 }[st.step] ?? 0);
+      const STEPS = ["Self-Care", "Admin", "Dubletten", "Aktuell-Swipe", "Deadlines", "Prio-Swipe", "Final Check"];
+      const stepIdx = () => st.adminStep ? 1 : ({ 0: 0, 1: 0, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 6 }[st.step] ?? 0);
       let st = {
         step: 0, view: "start", rows: [], r1: null, r2: null, errors: [], pushed: 0,
         r1Queue: [], r1Hist: [], r2Queue: [], r2Hist: [], ddQueue: [], tournament: null,
@@ -1071,6 +1071,7 @@
         if (st.view === "ovmenu") { renderOvMenu(); return; }
         if (st.view === "master") { renderMaster(); return; }
         if (st.view === "advent") { renderAdvent(); return; }
+        if (st.adminStep) { renderAdminStep(); return; }
         stepsEl.style.display = (st.step === 0 || st.mode === "work") ? "none" : "";
         renderSteps();
         ({ 0: renderSetup, 1: renderWellbeing, 2: renderDedupe, 3: renderR1, 4: renderDeadlines, 5: renderR2, 6: renderTournament, 7: renderPush })[st.step]();
@@ -1171,6 +1172,30 @@
           '</div>' +
           '<div id="mMsg_' + r.id + '" style="display:none;font-size:12px;margin-top:6px;"></div>' +
           '</div>';
+      }
+
+      // ---------- 1b: Admin-Schritt (2.86, APP-57) ----------
+      function renderAdminStep() {
+        stepsEl.style.display = "none";
+        const items = [
+          { key: "admconnections", emo: "🫶", t: "Connections gepflegt", d: "Kontaktpflege erledigt: mindestens einer Herzensperson geschrieben oder telefoniert; My Connections bei Bedarf aktualisiert." },
+          { key: "admarbeit", emo: "⏱️", t: "Arbeitszeit erfasst", d: "Arbeitszeit der letzten Woche erfasst bzw. geprüft." },
+          { key: "admtickets", emo: "🎫", t: "Ticket-Review gemacht", d: "Wöchentliches 5-Minuten-Ticket-Review mit Vibe gemacht: neue Tickets und Prio 1–2 geprüft (APP-56)." }
+        ];
+        app.innerHTML = `<div class="panel"><h2>2 · Admin 🗂️</h2>
+          <div style="color:#78716c;font-size:13px;margin-bottom:10px;">Pflichten abseits der Selbstfürsorge – kurz abhaken, dann weiter.</div>
+          ${items.map(c => `<div class="card" style="margin:8px 0;">
+            <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;">
+              <input type="checkbox" class="admchk" data-key="${c.key}" ${st.careDone[c.key] ? "checked" : ""} />
+              <span>${c.emo} <b>${c.t}</b><br /><span style="color:#78716c;font-size:13px;">${c.d}</span></span>
+            </label>
+          </div>`).join("")}
+          <button class="btn" id="btnAdminNext" style="margin-top:12px;">Weiter zu Admin →</button>
+        </div>`;
+        document.querySelectorAll(".admchk").forEach(chk => {
+          chk.onchange = e => { st.careDone[chk.dataset.key] = chk.checked; };
+        });
+        document.getElementById("btnAdminNext").onclick = () => { st.adminStep = false; st.step = 2; render(); };
       }
 
       // ---------- Startseite: Was steht an? ----------
@@ -2036,7 +2061,7 @@
         const stale = document.getElementById("btnAdvUndo"); if (stale && st.view !== "advent") stale.remove();
       }
       function toHome() {
-        st.view = "start"; st.mode = null; st.ended = false; st.step = 0;
+        st.view = "start"; st.mode = null; st.ended = false; st.step = 0; st.adminStep = false;
         st.rows = []; st.r1 = null; st.r2 = null; st.ddE = null; st.pushSel = null; st.pushTarget = null; st.pushFlow = null; st.pushPreInit = false; st.launchDone = false; st.launchShown = false; st.urgentDays = null; st.ddCutoff = null;
         st.session = null; st.sessionDraft = null; st.daySwipe = null; st.wt = null;
         st.tournament = null; st.finalList = null; st.printRows = null;
@@ -2066,7 +2091,7 @@
       }
       function skipStep() {
         switch (st.step) {
-          case 1: st.step = 2; break;                       // Kalender überspringen
+          case 1: st.adminStep = true; render(); break;                       // Kalender überspringen
           case 2: st.r1 = st.r1 || {}; st.r1Hist = []; st.r1Queue = queueByBereich(st.rows); st.step = 3; break;   // Dubletten überspringen, aber Swipe-Status sauber initialisieren (sonst Crash in renderDeadlines)
           case 3:                                        // Swipe 1: Rest gilt als „noch aktuell"
             st.r1 = st.r1 || {};
@@ -2377,11 +2402,7 @@
           { key: "social", emo: "👥", t: "Soziale Aktivität", d: "Plane eine soziale Aktivität ein, die zu dir passt. Passt das so? Wenn nicht: jetzt im Kalender ändern." },
           { key: "offclub", emo: "📵", t: "Offline Club: Aktivitäten gebucht", d: "Habe meine Aktivitäten im Offline Club gebucht – nicht nur geplant, sondern wirklich reserviert.", single: true },
           { key: "qualtime", emo: "💞", t: "Beziehungs-Quality-Time reserviert", d: "Habe ein festes Fenster für Quality Time mit meinem Herzensmenschen reserviert und im Kalender eingetragen.", single: true },
-          { key: "connect", emo: "🤝", t: "Connection-Activity", d: "Habe jemanden gefragt, ob er mit mir etwas zusammen macht – Entspannung, USC, Sport, was immer dir einfällt.", single: true },
-          // 2.80 (APP-57): Admin-Kategorie – nicht-Self-Care-Pflichten des Montags-Rituals
-          { key: "admconnections", emo: "🫶", t: "Admin: Connections gepflegt", d: "Kontaktpflege erledigt: mindestens einer Herzensperson geschrieben oder telefoniert; My Connections bei Bedarf aktualisiert.", single: true },
-          { key: "admarbeit", emo: "⏱️", t: "Admin: Arbeitszeit erfasst", d: "Arbeitszeit der letzten Woche erfasst bzw. geprüft.", single: true },
-          { key: "admtickets", emo: "🎫", t: "Admin: Ticket-Review gemacht", d: "Wöchentliches 5-Minuten-Ticket-Review mit Vibe gemacht: neue Tickets und Prio 1–2 geprüft (APP-56).", single: true }
+          { key: "connect", emo: "🤝", t: "Connection-Activity", d: "Habe jemanden gefragt, ob er mit mir etwas zusammen macht – Entspannung, USC, Sport, was immer dir einfällt.", single: true }
         ];
         const weeks = Array.from({ length: (st.careWeeks || weeksOfHorizon()) }, (_, i) => i + 1);
         const keyOf = (c, w) => c.single ? c.key : `w${w}_${c.key}`;
@@ -2419,7 +2440,7 @@
         const sel = document.getElementById("fCareWeeks");
         if (sel) sel.onchange = e => { st.careWeeks = parseInt(e.target.value) || weeksOfHorizon(); render(); };
         const btn = document.getElementById("btnCareNext");
-        if (btn) btn.onclick = () => { st.step = 2; render(); };
+        if (btn) btn.onclick = () => { st.adminStep = true; render(); };
       }
 
       // ---------- 2: Dubletten-Check pro Lebensbereich ----------
