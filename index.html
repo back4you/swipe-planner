@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.90</div>
+    <div class="ver">Swipe-Planner · Version 2.91</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1117,17 +1117,24 @@
       function renderMasterList(box, q) {
         const ql = (q || "").toLowerCase();
         const vis = (st.masterRows || []).filter(r => !ql || String(fmt(r[F().title])).toLowerCase().includes(ql) || String(fmt(r[F().bereich])).toLowerCase().includes(ql));
+        const waiting = vis.filter(notYetRelevant);   // 2.91: On-Hold-Tasks sichtbar machen
+        const active = vis.filter(r => !notYetRelevant(r));
         if (!vis.length) { box.innerHTML = '<div style="text-align:center;color:#78716c;">Keine Aufgaben gefunden.</div>'; return; }
         const groups = {};
-        vis.forEach(r => { const b = fmt(r[F().bereich]) || "Ohne Lebensbereich"; (groups[b] = groups[b] || []).push(r); });
+        active.forEach(r => { const b = fmt(r[F().bereich]) || "Ohne Lebensbereich"; (groups[b] = groups[b] || []).push(r); });
         const sortRow = (a, b) => {
           const pA = (a[F().prio] === null || a[F().prio] === undefined || a[F().prio] === "") ? 9999 : Number(a[F().prio]);
           const pB = (b[F().prio] === null || b[F().prio] === undefined || b[F().prio] === "") ? 9999 : Number(b[F().prio]);
           if (pA !== pB) return pA - pB;
           return String(a[F().deadline] || "9999").localeCompare(String(b[F().deadline] || "9999"));
         };
+        const waitingHtml = waiting.length
+          ? '<div style="margin-bottom:18px;"><div style="font-weight:700;margin:14px 0 4px;color:#a8a29e;">⏸️ Waiting (on Hold) · ' + waiting.length + '</div>' +
+            '<div style="color:#a8a29e;font-size:12px;margin-bottom:6px;">Aufgaben mit zukünftigem „Nicht relevant vor"-Datum – sie bleiben allen Swipe-Entscheidungen verborgen, bis das Datum erreicht ist.</div>' +
+            waiting.map(rowMasterHtml).join("") + '</div>'
+          : "";
         box.innerHTML = Object.keys(groups).sort().map(b => '<div style="margin-bottom:18px;"><div style="font-weight:700;margin:8px 0 4px;">' + escH(b) + ' · ' + groups[b].length + '</div>' +
-          groups[b].slice().sort(sortRow).map(rowMasterHtml).join("") + '</div>').join("");
+          groups[b].slice().sort(sortRow).map(rowMasterHtml).join("") + '</div>').join("") + waitingHtml;
         box.querySelectorAll("[data-mid]").forEach(el => {
           el.onchange = async () => {
             const id = Number(el.dataset.mid), f = el.dataset.field;
