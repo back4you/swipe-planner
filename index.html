@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.95</div>
+    <div class="ver">Swipe-Planner · Version 2.96</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1216,7 +1216,8 @@
         const items = [
           { key: "admconnections", emo: "🫶", t: "Connections gepflegt", d: "Kontaktpflege erledigt: mindestens einer Herzensperson geschrieben oder telefoniert; My Connections bei Bedarf aktualisiert." },
           { key: "admarbeit", emo: "⏱️", t: "Arbeitszeit erfasst", d: "Arbeitszeit der letzten Woche erfasst bzw. geprüft." },
-          { key: "admtickets", emo: "🎫", t: "Ticket-Review gemacht", d: "Wöchentliches 5-Minuten-Ticket-Review mit Vibe gemacht: neue Tickets und Prio 1–2 geprüft (APP-56)." }
+          { key: "admtickets", emo: "🎫", t: "Ticket-Review gemacht", d: "Wöchentliches 5-Minuten-Ticket-Review mit Vibe gemacht: neue Tickets und Prio 1–2 geprüft (APP-56)." },
+          { key: "admtoolzeit", emo: "🛠️", t: "Tool-Zeit gehalten (3×90 Min)", d: "Drei feste Tool-Fenster à 90 Minuten pro Woche eingeplant und gehalten – Aufbau-Phase bis Ende März, danach Wartungsbetrieb. Was nicht in die Fenster passt, wird Ticket (Regel: Ticket statt Bau)." }
         ];
         const done = k => !!st.careDone[k];
         const allChecked = items.every(c => done(c.key));
