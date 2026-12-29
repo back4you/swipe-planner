@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.94</div>
+    <div class="ver">Swipe-Planner · Version 2.95</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -312,8 +312,10 @@
       const seenIdsOf = rows => new Set((rows || []).filter(r => seenOf(r)).map(r => String(r.id)));
       function knownSet(all) { const s = seenIdsOf(all); const loc = loadKnown(); if (loc) loc.forEach(id => s.add(id)); return s; }
       function markKnown(rows) {
-        const s = loadKnown() || new Set(); rows.forEach(r => s.add(String(r.id))); try { localStorage.setItem(KNOWN_KEY, JSON.stringify([...s])); } catch (e) {}
-        (async () => { for (const r of rows) { if (seenOf(r)) continue; try { await patchRow(r.id, { [F().seen]: todayISO() }); r[F().seen] = todayISO(); } catch (e) {} } })();   // 2.60: gerateuebergreifend in Baserow
+        const s = loadKnown() || new Set();
+        rows.forEach(r => { if (notYetRelevant(r)) return; s.add(String(r.id)); });   // 2.95: On-Hold-Tasks nicht als gesehen markieren – nach Freigabe gelten sie als NEU
+        try { localStorage.setItem(KNOWN_KEY, JSON.stringify([...s])); } catch (e) {}
+        (async () => { for (const r of rows) { if (seenOf(r) || notYetRelevant(r)) continue; try { await patchRow(r.id, { [F().seen]: todayISO() }); r[F().seen] = todayISO(); } catch (e) {} } })();   // 2.60: geraeteuebergreifend in Baserow
       }
       // Heutige Tages-Auswahl (Tag-Push oder gestartete Session)
       // 2.60: liegt in Baserow - "Geplant am" = heute markiert den Tagesplan, "Tagesprio" die Reihenfolge; localStorage nur Legacy-Fallback/Migration
@@ -1149,7 +1151,14 @@
             if (s) { s.style.display = "block"; s.style.color = "#78716c"; s.textContent = "Speichere …"; }
             try {
               await patchRow(id, { [f]: v });
-              if (f === "Nicht relevant vor" || f === F().deadline) { renderMasterList(box, st.masterQuery); return; }   // 2.93/2.94: Hold oder Deadline geaendert -> Liste sofort neu bewerten/sortieren
+              if (f === "Nicht relevant vor") {
+                if (v === null) {   // 2.95: Hold aufgehoben -> wie NEU behandeln (Erstgesehen loeschen, aus Known-Storage entfernen) -> Intake auf Home
+                  try { await patchRow(id, { [F().seen]: null }); } catch (e) {}
+                  try { const loc = JSON.parse(localStorage.getItem(KNOWN_KEY) || "[]"); localStorage.setItem(KNOWN_KEY, JSON.stringify(loc.filter(x => String(x) !== String(id)))); } catch (e) {}
+                }
+                renderMasterList(box, st.masterQuery); return;
+              }
+              if (f === F().deadline) { renderMasterList(box, st.masterQuery); return; }   // 2.94: Deadline geaendert -> Liste sofort neu bewerten
               if (s) { s.style.color = "#0d9488"; s.textContent = "Gespeichert ✓"; setTimeout(() => { s.style.display = "none"; }, 2000); }
             }
             catch (e) { if (s) { s.style.color = "#dc2626"; s.textContent = "Nicht gespeichert: " + e.message; } }
