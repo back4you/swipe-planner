@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.89</div>
+    <div class="ver">Swipe-Planner · Version 2.90</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1167,7 +1167,7 @@
         const chk = v => v === true || v === "true" || v === 1 || v === "1";
         const overdue = d(r[F().deadline]) && d(r[F().deadline]) < new Date().toISOString().slice(0, 10);   // 2.87: Frist ueberschritten -> rot
         const inp = 'style="padding:6px;border:1px solid #e7e5e4;border-radius:8px;font-size:13px;"';
-        const lab = 'style="font-size:12px;color:#78716c;display:flex;gap:4px;align-items:center;"';
+        const lab = 'style="display:flex;flex-direction:column;gap:3px;border:1px solid #e7e5e4;border-radius:10px;padding:6px 8px;font-size:11px;color:#78716c;"';   // 2.90: Label fest seinem Feld zugeordnet
         return '<div style="border:1px solid ' + (overdue ? "#dc2626" : "#e7e5e4") + ';border-radius:12px;padding:10px;margin:6px 0;background:#fff;' + (overdue ? "box-shadow:0 0 0 1px #dc2626;" : "") + '">' +
           '<div style="display:flex;align-items:center;gap:8px;">' +
           (st.masterEditId === r.id
@@ -1180,8 +1180,8 @@
           '<label ' + lab + '>Geplant am <input data-mid="' + r.id + '" data-field="' + escH(F().geplant) + '" data-date="1" type="date" value="' + d(r[F().geplant]) + '" ' + inp + ' /></label>' +
           '<label ' + lab + '>Deadline <input data-mid="' + r.id + '" data-field="' + escH(F().deadline) + '" data-date="1" type="date" value="' + d(r[F().deadline]) + '" ' + inp + ' /></label>' +
           '<label ' + lab + '>Nicht relevant vor <input data-mid="' + r.id + '" data-field="Nicht relevant vor" data-date="1" type="date" value="' + d(r["Nicht relevant vor"]) + '" ' + inp + ' /></label>' +
-          '<label ' + lab + '><input data-mid="' + r.id + '" data-field="' + escH(F().recurring) + '" type="checkbox" ' + (chk(r[F().recurring]) ? "checked" : "") + ' /> Recurring</label>' +
-          '<label ' + lab + '><input data-mid="' + r.id + '" data-field="' + escH(F().weg) + '" type="checkbox" ' + (chk(r[F().weg]) ? "checked" : "") + ' /> Weg damit</label>' +
+          '<label style="display:flex;gap:6px;align-items:center;border:1px solid #e7e5e4;border-radius:10px;padding:6px 10px;font-size:15px;cursor:pointer;" title="Wiederkehrende Aufgabe"><input data-mid="' + r.id + '" data-field="' + escH(F().recurring) + '" type="checkbox" ' + (chk(r[F().recurring]) ? "checked" : "") + ' /> 🔄</label>' +
+          '<label style="display:flex;gap:6px;align-items:center;border:1px solid #e7e5e4;border-radius:10px;padding:6px 10px;font-size:13px;cursor:pointer;"><input data-mid="' + r.id + '" data-field="' + escH(F().weg) + '" type="checkbox" ' + (chk(r[F().weg]) ? "checked" : "") + ' /> 🗑️</label>' +
           
           '</div>' +
           '<div id="mMsg_' + r.id + '" style="display:none;font-size:12px;margin-top:6px;"></div>' +
