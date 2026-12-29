@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.80</div>
+    <div class="ver">Swipe-Planner · Version 2.81</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1068,11 +1068,74 @@
         updateHomebar();
         if (st.view === "start") { renderStart(); return; }
         if (st.view === "print") { renderPrint(); return; }
+        if (st.view === "master") { renderMaster(); return; }
         if (st.view === "advent") { renderAdvent(); return; }
         stepsEl.style.display = (st.step === 0 || st.mode === "work") ? "none" : "";
         renderSteps();
         ({ 0: renderSetup, 1: renderWellbeing, 2: renderDedupe, 3: renderR1, 4: renderDeadlines, 5: renderR2, 6: renderTournament, 7: renderPush })[st.step]();
         updateHomebar();
+      }
+
+      // ---------- Masteruebersicht: alle Aufgaben suchen & direkt bearbeiten (2.81) ----------
+      async function renderMaster() {
+        stepsEl.style.display = "none";
+        const q = st.masterQuery || "";
+        app.innerHTML = `<div class="panel"><h2>📋 Alle Aufgaben</h2>
+          <input id="mSearch" type="search" placeholder="Suchen …" value="${escH(q)}" style="width:100%;padding:10px;border:1px solid #e7e5e4;border-radius:10px;font-size:15px;" />
+          <div id="mStatus" style="margin-top:8px;color:#78716c;font-size:13px;"></div>
+          <div id="mList" style="margin-top:10px;"></div>
+        </div>`;
+        document.getElementById("mSearch").oninput = e => { st.masterQuery = e.target.value; renderMasterList(document.getElementById("mList"), st.masterQuery); };
+        const box = document.getElementById("mList");
+        if (!st.masterRows) {
+          box.innerHTML = '<div style="text-align:center;color:#78716c;">Lade Aufgaben …</div>';
+          try { st.masterRows = (await loadRows(false)).filter(r => !isDoneVal(r[F().done])); }
+          catch (e) { box.innerHTML = '<div style="color:#dc2626;">Fehler beim Laden: ' + escH(e.message) + '</div>'; return; }
+        }
+        renderMasterList(box, q);
+      }
+      function renderMasterList(box, q) {
+        const ql = (q || "").toLowerCase();
+        const vis = (st.masterRows || []).filter(r => !ql || String(fmt(r[F().title])).toLowerCase().includes(ql) || String(fmt(r[F().bereich])).toLowerCase().includes(ql));
+        if (!vis.length) { box.innerHTML = '<div style="text-align:center;color:#78716c;">Keine Aufgaben gefunden.</div>'; return; }
+        const groups = {};
+        vis.forEach(r => { const b = fmt(r[F().bereich]) || "Ohne Lebensbereich"; (groups[b] = groups[b] || []).push(r); });
+        const sortRow = (a, b) => {
+          const pA = (a[F().prio] === null || a[F().prio] === undefined || a[F().prio] === "") ? 9999 : Number(a[F().prio]);
+          const pB = (b[F().prio] === null || b[F().prio] === undefined || b[F().prio] === "") ? 9999 : Number(b[F().prio]);
+          if (pA !== pB) return pA - pB;
+          return String(a[F().deadline] || "9999").localeCompare(String(b[F().deadline] || "9999"));
+        };
+        box.innerHTML = Object.keys(groups).sort().map(b => '<div style="margin-bottom:18px;"><div style="font-weight:700;margin:8px 0 4px;">' + escH(b) + ' · ' + groups[b].length + '</div>' +
+          groups[b].slice().sort(sortRow).map(rowMasterHtml).join("") + '</div>').join("");
+        box.querySelectorAll("[data-mid]").forEach(el => {
+          el.onchange = async () => {
+            const id = Number(el.dataset.mid), f = el.dataset.field;
+            let v = el.type === "checkbox" ? el.checked : el.value;
+            if (el.type === "number") v = v === "" ? null : Number(v);
+            if (el.dataset.date !== undefined && v === "") v = null;
+            const r = (st.masterRows || []).find(x => x.id === id); if (r) r[f] = v;
+            const s = document.getElementById("mStatus"); s.textContent = "Speichere …";
+            try { await patchRow(id, { [f]: v }); s.textContent = "Gespeichert ✓"; }
+            catch (e) { s.textContent = "Nicht gespeichert: " + e.message; }
+          };
+        });
+      }
+      function rowMasterHtml(r) {
+        const d = v => { const m = String(v || "").match(/\d{4}-\d{2}-\d{2}/); return m ? m[0] : ""; };
+        const chk = v => v === true || v === "true" || v === 1 || v === "1";
+        const inp = 'style="padding:6px;border:1px solid #e7e5e4;border-radius:8px;font-size:13px;"';
+        const lab = 'style="font-size:12px;color:#78716c;display:flex;gap:4px;align-items:center;"';
+        return '<div style="border:1px solid #e7e5e4;border-radius:12px;padding:10px;margin:6px 0;background:#fff;">' +
+          '<input data-mid data-field="' + escH(F().title) + '" value="' + escH(fmt(r[F().title])) + '" placeholder="Name" style="width:100%;font-weight:600;padding:6px;border:1px solid #e7e5e4;border-radius:8px;font-size:14px;" />' +
+          '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center;">' +
+          '<label ' + lab + '>Prio <input data-mid data-field="' + escH(F().prio) + '" type="number" value="' + (r[F().prio] ?? "") + '" ' + inp + ' style="width:58px;" /></label>' +
+          '<label ' + lab + '>Deadline <input data-mid data-field="' + escH(F().deadline) + '" data-date="1" type="date" value="' + d(r[F().deadline]) + '" ' + inp + ' /></label>' +
+          '<label ' + lab + '>Nicht relevant vor <input data-mid data-field="Nicht relevant vor" data-date="1" type="date" value="' + d(r["Nicht relevant vor"]) + '" ' + inp + ' /></label>' +
+          '<label ' + lab + '><input data-mid data-field="' + escH(F().recurring) + '" type="checkbox" ' + (chk(r[F().recurring]) ? "checked" : "") + ' /> Recurring</label>' +
+          '<label ' + lab + '><input data-mid data-field="' + escH(F().weg) + '" type="checkbox" ' + (chk(r[F().weg]) ? "checked" : "") + ' /> Weg damit</label>' +
+          '<label ' + lab + '><input data-mid data-field="' + escH(F().done) + '" type="checkbox" ' + (chk(r[F().done]) ? "checked" : "") + ' /> Erledigt</label>' +
+          '</div></div>';
       }
 
       // ---------- Startseite: Was steht an? ----------
@@ -1110,6 +1173,10 @@
               <div class="emo">⚙️</div>
               <div><div class="t">Einstellungen</div></div>
             </div>
+            <div class="startcard small" id="scMaster">
+              <div class="emo">📋</div>
+              <div><div class="t">Alle Aufgaben</div><div class="d">Masterübersicht: suchen &amp; ändern</div></div>
+            </div>
           </div>
         </div>`;
         document.getElementById("scPlan").onclick = startRitual;
@@ -1118,6 +1185,7 @@
         const scAdv = document.getElementById("scAdvent"); if (scAdv) scAdv.onclick = async () => { st.view = "advent"; try { st.adventRows = await loadRows(false); } catch (e) { st.adventRows = []; } render(); };
         document.getElementById("scPrint").onclick = () => { st.view = "print"; render(); };
         document.getElementById("scSetup").onclick = () => { st.view = null; render(); };
+        document.getElementById("scMaster").onclick = async () => { st.view = "master"; st.masterRows = null; render(); };
         checkNewTasks();
       }
       // Prüft im Hintergrund auf neue (noch nicht gesehene) Aufgaben
