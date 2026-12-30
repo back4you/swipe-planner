@@ -429,7 +429,7 @@
         } catch (e) {}
       }
       const patchRowDoneAware = (id, body) => {
-        const p = patchRowDoneAware(id, body);
+        const p = patchRow(id, body);
         if (body && body[F().done] === true) { p.then(() => logDoneTask(id)).catch(() => {}); }
         return p;
       };
