@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.102</div>
+    <div class="ver">Swipe-Planner · Version 2.103</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -303,7 +303,7 @@
       };
       let cfg = { ...defaults };
       try { const s = localStorage.getItem(CFG_KEY); if (s) cfg = { ...defaults, ...JSON.parse(s), fields: { ...defaults.fields, ...(JSON.parse(s).fields || {}) } }; } catch (e) {}
-      try { const vs = JSON.parse(localStorage.getItem("vibe-settings") || "null"); const a = vs && vs.apps && vs.apps["swipePlanner"]; if (a) { if (a.token) cfg.token = a.token; if (a.tabAufgaben) cfg.tableId = a.tabAufgaben; if (a.tabSpecial) cfg.settingsTableId = a.tabSpecial; } } catch (e) {}
+      try { const vs = JSON.parse(localStorage.getItem("vibe-settings") || "null"); const a = vs && vs.apps && vs.apps["swipePlanner"]; if (a) { if (a.token) cfg.token = a.token; if (a.tabAufgaben) cfg.tableId = a.tabAufgaben; if (a.tabSpecial) cfg.settingsTableId = a.tabSpecial; if (a.tabLog) cfg.logTableId = a.tabLog; } } catch (e) {}
       const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} };
       // Bekannte Aufgaben-IDs (um neue Tasks zu erkennen, z. B. aus dem Formular)
       // 2.60: Quelle der Wahrheit ist Baserow (Feld "Erstgesehen", Datum) - localStorage nur Cache/Migration
@@ -1359,7 +1359,7 @@
         const wrap = document.getElementById("dcWrap");
         try {
           const tid = await erledigtLogTableId();
-          if (!tid) { wrap.innerHTML = '<div style="text-align:center;color:#78716c;">Noch kein Erledigt-Log gefunden. Leg die Tabelle \"Erledigt-Log\" (Felder \"Monat\" Text + \"Erledigt\" Langtext) an ODER trage ihre Tabellen-ID in den Einstellungen ein (Feld \"Tabellen-ID Erledigt-Log\") – die manuelle ID gewinnt immer.</div>'; return; }
+          if (!tid) { wrap.innerHTML = '<div style="text-align:center;color:#78716c;">Noch kein Erledigt-Log gefunden. Leg die Tabelle \"Erledigt-Log\" (Felder \"Monat\" Text + \"Erledigt\" Langtext) an ODER trage ihre Tabellen-ID im App-Hub ein (Einstellungen → Swipe Planner → \"Tabellen-ID Erledigt-Log\") – die manuelle ID gewinnt immer.</div>'; return; }
           const data = await api("GET", "/api/database/rows/table/" + tid + "/?user_field_names=true&size=200");
           const rows = (data.results || []).slice().sort((a, b) => String(b["Monat"] || "").localeCompare(String(a["Monat"] || "")));
           if (!rows.length) { wrap.innerHTML = '<div style="text-align:center;color:#78716c;">Noch keine Einträge – ab der nächsten erledigten Aufgabe füllt sich das Log.</div>'; return; }
@@ -2391,7 +2391,6 @@
           <h2 style="margin-top:0">✨ Special-Phase (z. B. Adventskalender)</h2>
           <p class="desc">Zeitraum, Motto und Design frei wählbar – geräteübergreifend in Baserow gespeichert. Dafür einmalig eine Tabelle „Einstellungen“ mit den Textfeldern „Name“ und „Wert“ anlegen und dem Token die Rechte darauf geben.</p>
           <label>Tabellen-ID der Einstellungen (leer = keine Special-Phase)</label><input id="fSettingsTable" type="text" value="${cfg.settingsTableId}" placeholder="z. B. 789" />
-          <label>Tabellen-ID „Erledigt-Log“ (leer = automatisch suchen)</label><input id="fLogTable" type="text" value="${cfg.logTableId}" placeholder="z. B. 1415428" />
           <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:600"><input id="fSpActive" type="checkbox" ${spCfg().active ? "checked" : ""} /> ✨ Phase aktiviert</label>
           <p class="desc" style="margin:2px 0 8px">Ohne Häkchen bleibt die Konfiguration gespeichert, aber die Phase ist pausiert.</p>
           <div class="grid2">
@@ -2433,7 +2432,6 @@
             const m2 = cfg.tableUrl.match(/\/table\/(\d+)/); if (m2) cfg.tableId = m2[1];
           }
           cfg.settingsTableId = document.getElementById("fSettingsTable").value.trim();
-          cfg.logTableId = document.getElementById("fLogTable").value.trim();   // 2.102: Erledigt-Log-ID (leer = automatisch)
           ["Title:title", "Bereich:bereich", "Why:why", "Status:status", "Dd:deadline", "Prio:prio", "Done:done", "Dd2:donedate", "Tp:tagesprio", "Fs:firststep", "Sw:schwergewicht", "Gp:geplant", "Rc:recurring", "Wg:weg", "Orts:orts", "Wt:wegtag", "Seen:seen"].forEach(p2 => {
             const [id, key] = p2.split(":"); cfg.fields[key] = document.getElementById("f" + id).value.trim();
           });
