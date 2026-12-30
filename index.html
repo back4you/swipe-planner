@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.108</div>
+    <div class="ver">Swipe-Planner · Version 2.78</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -296,14 +296,12 @@
         tableId: "",
         tableUrl: "",            // Web-URL der Tabelle, z. B. https://baserow.io/database/123/table/456/...
         settingsTableId: "",      // 2.61: Tabellen-ID der Einstellungen-Tabelle (Name/Wert) fuer die geräteübergreifende Special-Phase
-        logTableId: "",           // 2.102 (APP-64): Tabellen-ID der Tabelle "Erledigt-Log" (leer = automatisch per Name suchen)
         horizon: "",             // Planungshorizont als Datum („plane bis Tag X"), wird beim Ritualstart abgefragt
         weeks: 2,                // nur noch Fallback, solange kein horizon gesetzt ist
         fields: { title: "Projekt", bereich: "Lebensbereich", why: "Warum wichtig", status: "Status", deadline: "Deadline (hart)", prio: "Prio", done: "Done", tagesprio: "Tagesprio", firststep: "Erster Schritt", schwergewicht: "Schwergewicht", geplant: "Geplant am", recurring: "Recurring", weg: "Weg damit", orts: "Ortsunabhängig", wegtag: "Weg-Damit-Tag", donedate: "Done-Datum", seen: "Erstgesehen" }
       };
       let cfg = { ...defaults };
       try { const s = localStorage.getItem(CFG_KEY); if (s) cfg = { ...defaults, ...JSON.parse(s), fields: { ...defaults.fields, ...(JSON.parse(s).fields || {}) } }; } catch (e) {}
-      try { const vs = JSON.parse(localStorage.getItem("vibe-settings") || "null"); const a = vs && vs.apps && vs.apps["swipePlanner"]; if (a) { if (a.token) cfg.token = a.token; if (a.tabAufgaben) cfg.tableId = a.tabAufgaben; if (a.tabSpecial) cfg.settingsTableId = a.tabSpecial; if (a.tabLog) cfg.logTableId = a.tabLog; } } catch (e) {}
       const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} };
       // Bekannte Aufgaben-IDs (um neue Tasks zu erkennen, z. B. aus dem Formular)
       // 2.60: Quelle der Wahrheit ist Baserow (Feld "Erstgesehen", Datum) - localStorage nur Cache/Migration
@@ -313,14 +311,12 @@
       const seenIdsOf = rows => new Set((rows || []).filter(r => seenOf(r)).map(r => String(r.id)));
       function knownSet(all) { const s = seenIdsOf(all); const loc = loadKnown(); if (loc) loc.forEach(id => s.add(id)); return s; }
       function markKnown(rows) {
-        const s = loadKnown() || new Set();
-        rows.forEach(r => { if (notYetRelevant(r)) return; s.add(String(r.id)); });   // 2.95: On-Hold-Tasks nicht als gesehen markieren – nach Freigabe gelten sie als NEU
-        try { localStorage.setItem(KNOWN_KEY, JSON.stringify([...s])); } catch (e) {}
-        (async () => { for (const r of rows) { if (seenOf(r) || notYetRelevant(r)) continue; try { await patchRowDoneAware(r.id, { [F().seen]: todayISO() }); r[F().seen] = todayISO(); } catch (e) {} } })();   // 2.60: geraeteuebergreifend in Baserow
+        const s = loadKnown() || new Set(); rows.forEach(r => s.add(String(r.id))); try { localStorage.setItem(KNOWN_KEY, JSON.stringify([...s])); } catch (e) {}
+        (async () => { for (const r of rows) { if (seenOf(r)) continue; try { await patchRow(r.id, { [F().seen]: todayISO() }); r[F().seen] = todayISO(); } catch (e) {} } })();   // 2.60: gerateuebergreifend in Baserow
       }
       // Heutige Tages-Auswahl (Tag-Push oder gestartete Session)
       // 2.60: liegt in Baserow - "Geplant am" = heute markiert den Tagesplan, "Tagesprio" die Reihenfolge; localStorage nur Legacy-Fallback/Migration
-      const dayPlanOf = rows => (rows || []).filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r) && String(r[F().geplant] || "").slice(0, 10) === todayISO())
+      const dayPlanOf = rows => (rows || []).filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && String(r[F().geplant] || "").slice(0, 10) === todayISO())
         .sort((a, b) => (Number(a[F().tagesprio]) || 9999) - (Number(b[F().tagesprio]) || 9999)).map(r => r.id);
       const dayPlanIds = rows => {
         const ids = dayPlanOf(rows || st.rows || st.allRows || []);
@@ -334,15 +330,15 @@
         const all = rows || st.rows || st.allRows || []; const t = todayISO(); const idset = new Set((ids || []).map(String)); const errs = [];
         for (const r of all) {
           const gp = String(r[F().geplant] || "").slice(0, 10);
-          if (idset.has(String(r.id))) { if (gp !== t) { try { await patchRowDoneAware(r.id, { [F().geplant]: t }); r[F().geplant] = t; } catch (e) { errs.push(fmt(r[F().title]) + ": " + e.message); } } }
-          else if (gp === t) { try { await patchRowDoneAware(r.id, { [F().geplant]: null }); r[F().geplant] = null; } catch (e) { errs.push(fmt(r[F().title]) + ": " + e.message); } }
+          if (idset.has(String(r.id))) { if (gp !== t) { try { await patchRow(r.id, { [F().geplant]: t }); r[F().geplant] = t; } catch (e) { errs.push(fmt(r[F().title]) + ": " + e.message); } } }
+          else if (gp === t) { try { await patchRow(r.id, { [F().geplant]: null }); r[F().geplant] = null; } catch (e) { errs.push(fmt(r[F().title]) + ": " + e.message); } }
         }
         return errs;
       };
       const clearDayPlan = rows => {
         try { localStorage.removeItem("swipe-planner-dayplan"); } catch (e) {}
         const all = rows || st.rows || st.allRows || []; const t = todayISO();
-        (async () => { for (const r of all) if (String(r[F().geplant] || "").slice(0, 10) === t) { try { await patchRowDoneAware(r.id, { [F().geplant]: null }); r[F().geplant] = null; } catch (e) {} } })();
+        (async () => { for (const r of all) if (String(r[F().geplant] || "").slice(0, 10) === t) { try { await patchRow(r.id, { [F().geplant]: null }); r[F().geplant] = null; } catch (e) {} } })();
       };
 
       // ---------- 2.61: Special-Phase (z. B. Adventskalender) - Zeitraum, Motto und Design frei waehlbar, in Baserow gespeichert ----------
@@ -395,130 +391,10 @@
         return all;
       };
       const patchRow = (id, body) => api("PATCH", "/api/database/rows/table/" + cfg.tableId + "/" + id + "/?user_field_names=true", body);
-      // ---------- Erledigt-Log (APP-64, 2.97) ----------
-      // Jede als erledigt gespeicherte Aufgabe haengt automatisch eine Zeile "TT.MM. – Name" an den
-      // Monats-Eintrag der Tabelle "Erledigt-Log" (gleiche Baserow-Datenbank). Tabelle nicht vorhanden -> still uebersprungen.
-      let _logTableId = null, _logTableKnown = false;
-      async function erledigtLogTableId() {
-        if (cfg.logTableId) return cfg.logTableId;   // 2.102: manuelle ID gewinnt
-        if (_logTableKnown) return _logTableId;
-        _logTableKnown = true;
-        try {
-          const t = await api("GET", "/api/database/tables/" + cfg.tableId + "/");
-          const tables = await api("GET", "/api/database/tables/database/" + t.database_id + "/");
-          const found = (tables || []).find(x => String(x.name || "").toLowerCase().replace(/[\s_-]+/g, "") === "erledigtlog");
-          _logTableId = found ? found.id : null;
-        } catch (e) { _logTableId = null; }
-        return _logTableId;
-      }
-      async function logDoneTask(id) {
-        try {
-          const tid = await erledigtLogTableId();
-          if (!tid) return;
-          const row = [].concat(st.rows || [], st.masterRows || [], st.printRows || []).find(r => r.id === id);
-          const title = row ? (fmt(row[F().title]) || "(ohne Namen)") : ("Aufgabe " + id);
-          const now = new Date();
-          const month = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
-          const dayLine = String(now.getDate()).padStart(2, "0") + "." + String(now.getMonth() + 1).padStart(2, "0") + ". – " + title;
-          const data = await api("GET", "/api/database/rows/table/" + tid + "/?user_field_names=true&size=200");
-          const existing = (data.results || []).find(r => String(r["Monat"] || "").trim() === month);
-          if (existing) {
-            const cur = String(existing["Erledigt"] || "");
-            const dayPart = String(now.getDate()).padStart(2, "0") + "." + String(now.getMonth() + 1).padStart(2, "0") + ".";
-            const nameOf = s => { const m = String(s).trim().match(/^\d{1,2}\.\d{1,2}\.\s*[–\-]\s*(.*)$/); return m ? m[1] : String(s).trim(); };
-            const dup = cur.split("\n").some(l => String(l).trim().startsWith(dayPart) && nameOf(l).replace(/^\*/, "").trim() === title);
-            if (dup) return;   // 2.101: gleiche Aufgabe am selben Tag nicht doppelt loggen (Reccurrings an anderen Tagen bleiben mehrfach)
-            await api("PATCH", "/api/database/rows/table/" + tid + "/" + existing.id + "/?user_field_names=true", { "Erledigt": (cur ? cur + "\n" : "") + dayLine });
-          } else {
-            await api("POST", "/api/database/rows/table/" + tid + "/?user_field_names=true", { "Monat": month, "Erledigt": dayLine });
-          }
-        } catch (e) {}
-      }
-      // 2.100 (APP-64): Sternchen-Abfrage beim Archivieren – welche Aufgabe war besonders schwierig/wichtig?
-      // 2.107 (APP-64): Archiv-Rueckblick – zwei Fragen pro Aufgabe:
-      // ⭐ was war besonders schwierig/wichtig? | 🙈 was moechte ich NICHT feiern (aus Erledigt-Log entfernen)?
-      async function starLogLines(rows) {
-        try {
-          const doneRows = rows.filter(r => isDoneVal(r[F().done]));
-          if (!doneRows.length) return;
-          const picks = await new Promise(resolve => {
-            const ov = document.createElement("div");
-            ov.className = "dlg-ov";
-            ov.innerHTML = '<div class="dlg" style="max-height:75vh;overflow:auto;"><h3>🏆 Archiv-Rückblick</h3>' +
-              '<p style="font-size:13px;color:#78716c;margin:4px 0 10px;">Zwei Fragen: <b>Was war besonders schwierig oder wichtig?</b> (⭐) – und: <b>Was möchtest du nicht nochmal feiern, sondern nur archivieren?</b> (🙈 verschwindet aus dem Erledigt-Log und der Übersicht). Einfach zutippen, dann weiter.</p>' +
-              doneRows.map((r, i) => { const t = fmt(r[F().title]) || "(ohne Namen)"; return '<div data-i="' + i + '" class="srRow" style="display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #e7e5e4;border-radius:10px;margin:5px 0;cursor:default;background:#fff;">' +
-                '<span style="font-size:13px;flex:1;overflow:hidden;text-overflow:ellipsis;">' + escH(t) + '</span>' +
-                '<button class="srStar" style="border:1px solid #e7e5e4;border-radius:8px;padding:4px 9px;background:#fff;cursor:pointer;font-size:12px;color:#a8a29e;">⭐ Stern</button>' +
-                '<button class="srHide" style="border:1px solid #e7e5e4;border-radius:8px;padding:4px 9px;background:#fff;cursor:pointer;font-size:12px;color:#a8a29e;">🙈 Nicht feiern</button>' +
-                '</div>'; }).join("") +
-              '<div class="rowbtn"><button class="primary" id="srOk">Weiter →</button></div></div>';
-            document.body.appendChild(ov);
-            const stars = new Set(); const hides = new Set();
-            ov.querySelectorAll(".srRow").forEach(rowEl => {
-              const i = Number(rowEl.dataset.i);
-              const bS = rowEl.querySelector(".srStar"); const bH = rowEl.querySelector(".srHide");
-              bS.onclick = () => {
-                if (stars.has(i)) { stars.delete(i); bS.style.background = "#fff"; bS.style.color = "#a8a29e"; }
-                else { stars.add(i); bS.style.background = "#fef3c7"; bS.style.color = "#b45309"; }
-              };
-              bH.onclick = () => {
-                if (hides.has(i)) { hides.delete(i); bH.style.background = "#fff"; bH.style.color = "#a8a29e"; }
-                else { hides.add(i); bH.style.background = "#fee2e2"; bH.style.color = "#b91c1c"; }
-              };
-            });
-            ov.querySelector("#srOk").onclick = () => {
-              ov.remove();
-              resolve({ stars: new Set(doneRows.filter((r, i) => stars.has(i))), hides: new Set(doneRows.filter((r, i) => hides.has(i))) });
-            };
-          });
-          const tid = await erledigtLogTableId();
-          if (!tid || (!picks.stars.size && !picks.hides.size)) return;
-          const data = await api("GET", "/api/database/rows/table/" + tid + "/?user_field_names=true&size=200");
-          const byMonth = {};
-          (data.results || []).forEach(r => { byMonth[String(r["Monat"] || "")] = r; });
-          const nameOf = l => { const m = String(l).trim().match(/^\d{1,2}\.\d{1,2}\.\s*[–\-]\s*(.*)$/); return (m ? m[1] : String(l).trim()); };
-          const titleOf = r => fmt(r[F().title]) || "(ohne Namen)";
-          // 🙈 Nicht feiern: Zeile(n) aus dem Log entfernen
-          for (const r of picks.hides) {
-            const title = titleOf(r);
-            for (const mon of Object.keys(byMonth)) {
-              const rowL = byMonth[mon];
-              const linesL = String(rowL["Erledigt"] || "").split("\n");
-              const kept = linesL.filter(l => !l.trim() || nameOf(l).replace(/^\*/, "").trim() !== title);
-              if (kept.length !== linesL.length) { try { await api("PATCH", "/api/database/rows/table/" + tid + "/" + rowL.id + "/?user_field_names=true", { "Erledigt": kept.join("\n") }); } catch (e) {} }
-            }
-          }
-          // ⭐ Stern: Log-Zeile mit * versehen
-          for (const r of picks.stars) {
-            const title = titleOf(r);
-            const dd = r[F().donedate] ? String(r[F().donedate]).slice(0, 10) : null;
-            const months = Object.keys(byMonth).sort((a, b) => (dd && a === dd.slice(0, 7) ? -1 : 0) - (dd && b === dd.slice(0, 7) ? -1 : 0));
-            for (const mon of months) {
-              const rowL = byMonth[mon];
-              const linesL = String(rowL["Erledigt"] || "").split("\n");
-              let changed = false;
-              const newLines = linesL.map(l => {
-                if (changed || !l.trim()) return l;
-                if (nameOf(l).replace(/^\*/, "").trim() !== title) return l;
-                const m = l.trim().match(/^(\d{1,2}\.\d{1,2}\.\s*[–\-]\s*)?(.*)$/);
-                if (m && m[2].startsWith("*")) return l;
-                changed = true;
-                return (m ? m[1] : "") + "*" + (m ? m[2] : l.trim());
-              });
-              if (changed) { try { await api("PATCH", "/api/database/rows/table/" + tid + "/" + rowL.id + "/?user_field_names=true", { "Erledigt": newLines.join("\n") }); } catch (e) {} break; }
-            }
-          }
-        } catch (e) {}
-      }
-      const patchRowDoneAware = (id, body) => {
-        const p = patchRow(id, body);
-        if (body && body[F().done] === true) { p.then(() => logDoneTask(id)).catch(() => {}); }
-        return p;
-      };
 
       // ---------- State ----------
-      const STEPS = ["Self-Care", "Admin", "Dubletten", "Aktuell-Swipe", "Deadlines", "Prio-Swipe", "Final Check"];
-      const stepIdx = () => st.adminStep ? 1 : ({ 0: 0, 1: 0, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 6 }[st.step] ?? 0);
+      const STEPS = ["Self-Care", "Dubletten", "Aktuell-Swipe", "Deadlines", "Prio-Swipe", "Final Check"];
+      const stepIdx = () => ({ 0: 0, 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 7: 5 }[st.step] ?? 0);
       let st = {
         step: 0, view: "start", rows: [], r1: null, r2: null, errors: [], pushed: 0,
         r1Queue: [], r1Hist: [], r2Queue: [], r2Hist: [], ddQueue: [], tournament: null,
@@ -563,9 +439,6 @@
       const F = () => cfg.fields;
       const isHeavy = r => { const v = r[F().schwergewicht]; return v === true || v === "true" || v === "TRUE" || v === 1 || v === "1"; };
       const addDaysISO = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-      // 2.80 (APP-55): "Nicht relevant vor" (Datum) – Aufgaben mit zukuenftigem Datum bleiben allen Entscheidungen (Aktuell-Swipe, Prio-Swipe, Turnier, Push) verborgen.
-      // Defensiv: existiert das Baserow-Feld nicht, ist der Wert leer und die Aufgabe wird wie bisher behandelt.
-      const notYetRelevant = r => { const v = r["Nicht relevant vor"]; if (!v) return false; const m = String(fmt(v)).match(/\d{4}-\d{2}-\d{2}/); return !!m && m[0] > new Date().toISOString().slice(0, 10); };
       const isRecurring = r => { const v = r[F().recurring]; return v === true || v === "true" || v === "TRUE" || v === 1 || v === "1"; };
       const isWeg = r => {   // 2.67: "Weg damit" gilt nur, wenn eine Special-Phase aktiv ist - sonst sind die Tasks ganz normale Aufgaben
         if (!specialActive()) return false;
@@ -660,7 +533,7 @@
       const stepsEl = document.getElementById("steps");
       function renderSteps() {
         const idx = stepIdx();
-        const skippable = (st.adminStep || (st.step >= 1 && st.step <= 6)) && !st.ended;
+        const skippable = st.step >= 1 && st.step <= 6 && !st.ended;
         stepsEl.innerHTML = `<div class="progwrap">
           <div class="proglabel"><span>Schritt ${idx + 1} von ${STEPS.length} · ${STEPS[idx]}</span>
             ${skippable ? `<button class="skipmini" id="pbSkipStep" title="Diesen Schritt überspringen">Zum nächsten Schritt springen</button>` : ""}</div>
@@ -840,7 +713,7 @@
                 draft.order = prioRanked.map(r => r.id);
                 const tp = F().tagesprio;
                 for (let i = 0; i < draft.order.length; i++) {
-                  try { await patchRowDoneAware(draft.order[i], { [tp]: i + 1 }); const rr = pool.find(x => x.id === draft.order[i]); if (rr) rr[tp] = i + 1; } catch (e) {}
+                  try { await patchRow(draft.order[i], { [tp]: i + 1 }); const rr = pool.find(x => x.id === draft.order[i]); if (rr) rr[tp] = i + 1; } catch (e) {}
                 }
                 st.wt = null;
                 renderWorkPlan(pool);
@@ -864,7 +737,7 @@
             const body = {};
             if (p._ddChanged) { body[F().deadline] = p[F().deadline] || null; p._ddChanged = false; }
             if (p._gpChanged) { body[F().geplant] = p[F().geplant] || null; body[F().title] = fmt(p[F().title]); p._gpChanged = false; }
-            if (Object.keys(body).length) { try { await patchRowDoneAware(p.id, body); } catch (e) { askDialog({ title: "Speichern fehlgeschlagen", text: e.message }); } }
+            if (Object.keys(body).length) { try { await patchRow(p.id, body); } catch (e) { askDialog({ title: "Speichern fehlgeschlagen", text: e.message }); } }
             renderDaySwipe();
           }),
           question: "🔥 Was ist heute dran?",
@@ -888,7 +761,7 @@
           extra2Click: async () => {
             const bEx2 = document.getElementById("bExtra2");
             bEx2.disabled = true; bEx2.textContent = "Speichere …";
-            try { await patchRowDoneAware(id, donePatch()); st.printRows = null; }
+            try { await patchRow(id, donePatch()); st.printRows = null; }
             catch (err) { askDialog({ title: "Speichern fehlgeschlagen", text: err.message }); bEx2.disabled = false; bEx2.textContent = "✓ Schon erledigt"; return; }
             st.allRows = (st.allRows || []).filter(r => r.id !== id);
             st.planPool = (st.planPool || []).filter(r => r.id !== id);
@@ -1028,7 +901,7 @@
             done: async v => {
               if (!v) return;
               b.textContent = "…";
-              try { await patchRowDoneAware(id, donePatch()); st.printRows = null; }
+              try { await patchRow(id, donePatch()); st.printRows = null; }
               catch (err) { askDialog({ title: "Speichern fehlgeschlagen", text: err.message }); b.textContent = "✓"; return; }
               st.allRows = (st.allRows || []).filter(r => r.id !== id);
               const it = b.closest(".item");
@@ -1061,9 +934,9 @@
           // Tages-Reihenfolge in Baserow sichern: erst ALLE bisherigen Werte loeschen, dann neu schreiben
           if (ord.length) {
             for (const r of (st.allRows || pool)) {
-              if (r[tp] !== null && r[tp] !== undefined) { try { await patchRowDoneAware(r.id, { [tp]: null }); r[tp] = null; } catch (e) { errs.push(fmt(r[F().title]) + " (loeschen): " + e.message); } }
+              if (r[tp] !== null && r[tp] !== undefined) { try { await patchRow(r.id, { [tp]: null }); r[tp] = null; } catch (e) { errs.push(fmt(r[F().title]) + " (loeschen): " + e.message); } }
             }
-            for (let i = 0; i < ord.length; i++) { try { await patchRowDoneAware(ord[i], { [tp]: i + 1 }); const rr = (st.allRows || pool).find(x => x.id === ord[i]); if (rr) rr[tp] = i + 1; } catch (e) { errs.push(fmt((st.allRows || pool).find(x => x.id === ord[i])?.[F().title] || "#"+ord[i]) + " (Prio " + (i+1) + "): " + e.message); } }
+            for (let i = 0; i < ord.length; i++) { try { await patchRow(ord[i], { [tp]: i + 1 }); const rr = (st.allRows || pool).find(x => x.id === ord[i]); if (rr) rr[tp] = i + 1; } catch (e) { errs.push(fmt((st.allRows || pool).find(x => x.id === ord[i])?.[F().title] || "#"+ord[i]) + " (Prio " + (i+1) + "): " + e.message); } }
           }
           if (errs.length) {
             btn.disabled = false; btn.textContent = st.forceTournament ? "🏆 Weiter zum Tages-Turnier" : "\u2705 Tagesplan speichern & zum Start";
@@ -1145,7 +1018,7 @@
             done: async v => {
               if (!v) return;
               b.textContent = "…";
-              try { await patchRowDoneAware(id, donePatch()); st.printRows = null; }
+              try { await patchRow(id, donePatch()); st.printRows = null; }
               catch (err) { askDialog({ title: "Speichern fehlgeschlagen", text: err.message }); b.textContent = "✓"; return; }
               s.doneIds.push(id);
           st.allRows = (st.allRows || []).filter(r => r.id !== id);
@@ -1160,7 +1033,7 @@
           const btn = document.getElementById("btnDone");
           btn.disabled = true; btn.textContent = "Speichere …";
           try {
-            await patchRowDoneAware(top.id, donePatch());
+            await patchRow(top.id, donePatch());
             s.doneIds.push(top.id);
             const remaining = s.planIds.map(id => pool.find(r => r.id === id)).filter(Boolean).filter(r => !s.doneIds.includes(r.id));
             s.focusId = remaining.length ? remaining[0].id : null;
@@ -1191,265 +1064,11 @@
         updateHomebar();
         if (st.view === "start") { renderStart(); return; }
         if (st.view === "print") { renderPrint(); return; }
-        if (st.view === "doneview") { renderDoneCloud(); return; }
-        if (st.view === "ovmenu") { renderOvMenu(); return; }
-        if (st.view === "master") { renderMaster(); return; }
         if (st.view === "advent") { renderAdvent(); return; }
-        if (st.adminStep) { stepsEl.style.display = ""; renderSteps(); renderAdminStep(); return; }
         stepsEl.style.display = (st.step === 0 || st.mode === "work") ? "none" : "";
         renderSteps();
         ({ 0: renderSetup, 1: renderWellbeing, 2: renderDedupe, 3: renderR1, 4: renderDeadlines, 5: renderR2, 6: renderTournament, 7: renderPush })[st.step]();
         updateHomebar();
-      }
-
-      // ---------- Uebersichts-Menue: Drucken oder Alle Aufgaben (2.83) ----------
-      function renderOvMenu() {
-        stepsEl.style.display = "none";
-        app.innerHTML = `<div class="panel"><h2>🗂️ Übersicht</h2>
-          <div class="startcards" style="margin-top:14px;">
-            <div class="startcard" id="ovPrint">
-              <div class="emo">🖨️</div>
-              <div><div class="t">Drucken</div><div class="d">Aufgaben als Liste drucken</div></div>
-            </div>
-            <div class="startcard" id="ovMaster">
-              <div class="emo">📋</div>
-              <div><div class="t">Alle Aufgaben anzeigen</div><div class="d">Masterübersicht: suchen &amp; ändern</div></div>
-            </div>
-            <div class="startcard" id="ovDone">
-              <div class="emo">🏆</div>
-              <div><div class="t">Schon geschafft</div><div class="d">Erledigt-Log als Wortwolke pro Monat</div></div>
-            </div>
-          </div>
-        </div>`;
-        document.getElementById("ovPrint").onclick = () => { st.view = "print"; render(); };
-        document.getElementById("ovMaster").onclick = async () => { st.view = "master"; st.masterRows = null; render(); };
-        document.getElementById("ovDone").onclick = () => { st.view = "doneview"; render(); };
-      }
-
-      // ---------- Masteruebersicht: alle Aufgaben suchen & direkt bearbeiten (2.81) ----------
-      async function renderMaster() {
-        stepsEl.style.display = "none";
-        const q = st.masterQuery || "";
-        app.innerHTML = `<div class="panel" style="max-width:min(960px,96vw);"><h2>📋 Alle Aufgaben</h2>
-          <input id="mSearch" type="search" placeholder="Suchen …" value="${escH(q)}" style="width:100%;padding:10px;border:1px solid #e7e5e4;border-radius:10px;font-size:15px;" />
-          <div id="mList" style="margin-top:10px;"></div>
-        </div>`;
-        document.getElementById("mSearch").oninput = e => { st.masterQuery = e.target.value; renderMasterList(document.getElementById("mList"), st.masterQuery); };
-        const box = document.getElementById("mList");
-        if (!st.masterRows) {
-          box.innerHTML = '<div style="text-align:center;color:#78716c;">Lade Aufgaben …</div>';
-          try { st.masterRows = (await loadRows(false)).filter(r => !isDoneVal(r[F().done])); }
-          catch (e) { box.innerHTML = '<div style="color:#dc2626;">Fehler beim Laden: ' + escH(e.message) + '</div>'; return; }
-        }
-        renderMasterList(box, q);
-      }
-      function renderMasterList(box, q) {
-        const ql = (q || "").toLowerCase();
-        const vis = (st.masterRows || []).filter(r => !ql || String(fmt(r[F().title])).toLowerCase().includes(ql) || String(fmt(r[F().bereich])).toLowerCase().includes(ql));
-        const waiting = vis.filter(notYetRelevant);   // 2.91: On-Hold-Tasks sichtbar machen
-        const active = vis.filter(r => !notYetRelevant(r));
-        if (!vis.length) { box.innerHTML = '<div style="text-align:center;color:#78716c;">Keine Aufgaben gefunden.</div>'; return; }
-        const groups = {};
-        active.forEach(r => { const b = fmt(r[F().bereich]) || "Ohne Lebensbereich"; (groups[b] = groups[b] || []).push(r); });
-        const sortRow = (a, b) => {
-          const pA = (a[F().prio] === null || a[F().prio] === undefined || a[F().prio] === "") ? 9999 : Number(a[F().prio]);
-          const pB = (b[F().prio] === null || b[F().prio] === undefined || b[F().prio] === "") ? 9999 : Number(b[F().prio]);
-          if (pA !== pB) return pA - pB;
-          return String(a[F().deadline] || "9999").localeCompare(String(b[F().deadline] || "9999"));
-        };
-        const wgroups = {};
-        waiting.forEach(r => { const b = fmt(r[F().bereich]) || "Ohne Lebensbereich"; (wgroups[b] = wgroups[b] || []).push(r); });
-        const waitingHtml = waiting.length
-          ? '<div style="margin-bottom:18px;"><div style="font-weight:700;margin:14px 0 4px;color:#a8a29e;">⏸️ Waiting (on Hold) · ' + waiting.length + '</div>' +
-            '<div style="color:#a8a29e;font-size:12px;margin-bottom:6px;">Aufgaben mit zukünftigem „Nicht relevant vor"-Datum – sie bleiben allen Swipe-Entscheidungen verborgen, bis das Datum erreicht ist.</div>' +
-            Object.keys(wgroups).sort().map(b => '<div style="font-weight:600;color:#a8a29e;margin:10px 0 2px;font-size:13px;">' + escH(b) + ' · ' + wgroups[b].length + '</div>' +
-              wgroups[b].map(rowMasterHtml).join("")).join("") + '</div>'
-          : "";
-        box.innerHTML = Object.keys(groups).sort().map(b => '<div style="margin-bottom:18px;"><div style="font-weight:700;margin:8px 0 4px;">' + escH(b) + ' · ' + groups[b].length + '</div>' +
-          groups[b].slice().sort(sortRow).map(rowMasterHtml).join("") + '</div>').join("") + waitingHtml;
-        box.querySelectorAll("[data-mid]").forEach(el => {
-          el.onchange = async () => {
-            const id = Number(el.dataset.mid), f = el.dataset.field;
-            let v = el.type === "checkbox" ? el.checked : el.value;
-            if (el.type === "number") v = v === "" ? null : Number(v);
-            if (el.dataset.date !== undefined && v === "") v = null;
-            const r = (st.masterRows || []).find(x => x.id === id); if (r) r[f] = v;
-            const s = document.getElementById("mMsg_" + id);
-            if (s) { s.style.display = "block"; s.style.color = "#78716c"; s.textContent = "Speichere …"; }
-            try {
-              await patchRowDoneAware(id, { [f]: v });
-              if (f === "Nicht relevant vor") {
-                if (v === null) {   // 2.95: Hold aufgehoben -> wie NEU behandeln (Erstgesehen loeschen, aus Known-Storage entfernen) -> Intake auf Home
-                  try { await patchRowDoneAware(id, { [F().seen]: null }); } catch (e) {}
-                  try { const loc = JSON.parse(localStorage.getItem(KNOWN_KEY) || "[]"); localStorage.setItem(KNOWN_KEY, JSON.stringify(loc.filter(x => String(x) !== String(id)))); } catch (e) {}
-                }
-                renderMasterList(box, st.masterQuery); return;
-              }
-              if (f === F().deadline) { renderMasterList(box, st.masterQuery); return; }   // 2.94: Deadline geaendert -> Liste sofort neu bewerten
-              if (s) { s.style.color = "#0d9488"; s.textContent = "Gespeichert ✓"; setTimeout(() => { s.style.display = "none"; }, 2000); }
-            }
-            catch (e) { if (s) { s.style.color = "#dc2626"; s.textContent = "Nicht gespeichert: " + e.message; } }
-          };
-        });
-        box.querySelectorAll(".mEditBtn").forEach(btn => {
-          btn.onclick = () => { st.masterEditId = Number(btn.dataset.editid); renderMasterList(box, st.masterQuery); const ti0 = document.getElementById("mTitleInput"); if (ti0) { ti0.focus(); ti0.select(); } };
-        });
-        box.querySelectorAll(".mDoneBtn").forEach(btn => {
-          btn.onclick = async () => {
-            const id = Number(btn.dataset.doneid);
-            const s = document.getElementById("mMsg_" + id);
-            if (s) { s.style.display = "block"; s.style.color = "#78716c"; s.textContent = "Speichere …"; }
-            try {
-              await patchRowDoneAware(id, { [F().done]: true });
-              st.masterRows = (st.masterRows || []).filter(r => r.id !== id);
-              renderMasterList(box, st.masterQuery);
-            } catch (e) { if (s) { s.style.color = "#dc2626"; s.textContent = "Nicht gespeichert: " + e.message; } }
-          };
-        });
-        const ti = document.getElementById("mTitleInput");
-        if (ti) {
-          ti.addEventListener("keydown", e => { if (e.key === "Enter") ti.blur(); });
-          ti.addEventListener("blur", () => { st.masterEditId = null; setTimeout(() => { const b2 = document.getElementById("mList"); if (b2) renderMasterList(b2, st.masterQuery); }, 120); });
-        }
-      }
-      function rowMasterHtml(r) {
-        const d = v => { const m = String(v || "").match(/\d{4}-\d{2}-\d{2}/); return m ? m[0] : ""; };
-        const chk = v => v === true || v === "true" || v === 1 || v === "1";
-        const overdue = d(r[F().deadline]) && d(r[F().deadline]) < new Date().toISOString().slice(0, 10);   // 2.87: Frist ueberschritten -> rot
-        const inp = 'style="padding:6px;border:1px solid #e7e5e4;border-radius:8px;font-size:13px;"';
-        const lab = 'style="display:flex;flex-direction:column;gap:3px;border:1px solid #e7e5e4;border-radius:10px;padding:6px 8px;font-size:11px;color:#78716c;"';   // 2.90: Label fest seinem Feld zugeordnet
-        return '<div style="border:1px solid #e7e5e4;border-radius:12px;padding:10px;margin:6px 0;background:#fff;">' +
-          '<div style="display:flex;align-items:center;gap:8px;">' +
-          (st.masterEditId === r.id
-            ? '<input id="mTitleInput" data-mid="' + r.id + '" data-field="' + escH(F().title) + '" value="' + escH(fmt(r[F().title])) + '" placeholder="Name" style="flex:1;font-weight:600;padding:6px;border:1px solid #e7e5e4;border-radius:8px;font-size:14px;" />'
-            : '<span style="font-weight:600;font-size:14px;flex:1;">' + (escH(fmt(r[F().title])) || '<i style="color:#a8a29e;">(ohne Namen)</i>') + '</span>' +
-              '<button class="mEditBtn" data-editid="' + r.id + '" title="Namen bearbeiten" style="border:1px solid #e7e5e4;background:#fff;border-radius:8px;padding:3px 8px;cursor:pointer;font-size:14px;">✏️</button>' +
-              '<button class="mDoneBtn" data-doneid="' + r.id + '" title="Als erledigt markieren" style="border:1px solid #e7e5e4;background:#fff;border-radius:8px;padding:3px 8px;cursor:pointer;font-size:14px;">✅</button>') +
-          '</div>' +
-          '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center;">' +
-          '<label ' + lab + '>Geplant am <input data-mid="' + r.id + '" data-field="' + escH(F().geplant) + '" data-date="1" type="date" value="' + d(r[F().geplant]) + '" ' + inp + ' /></label>' +
-          '<label ' + (overdue ? 'style="display:flex;flex-direction:column;gap:3px;border:1px solid #dc2626;border-radius:10px;padding:6px 8px;font-size:11px;color:#dc2626;font-weight:600;"' : lab) + '>Deadline <input data-mid="' + r.id + '" data-field="' + escH(F().deadline) + '" data-date="1" type="date" value="' + d(r[F().deadline]) + '" style="padding:6px;border:1px solid ' + (overdue ? "#dc2626" : "#e7e5e4") + ';border-radius:8px;font-size:13px;' + (overdue ? "color:#dc2626;font-weight:600;" : "") + '" /></label>' +
-          '<label ' + lab + '>Nicht relevant vor <input data-mid="' + r.id + '" data-field="Nicht relevant vor" data-date="1" type="date" value="' + d(r["Nicht relevant vor"]) + '" ' + inp + ' /></label>' +
-          '<label style="display:flex;gap:6px;align-items:center;border:1px solid #e7e5e4;border-radius:10px;padding:6px 10px;font-size:15px;cursor:pointer;" title="Wiederkehrende Aufgabe"><input data-mid="' + r.id + '" data-field="' + escH(F().recurring) + '" type="checkbox" ' + (chk(r[F().recurring]) ? "checked" : "") + ' /> 🔄</label>' +
-          '<label style="display:flex;gap:6px;align-items:center;border:1px solid #e7e5e4;border-radius:10px;padding:6px 10px;font-size:13px;cursor:pointer;"><input data-mid="' + r.id + '" data-field="' + escH(F().weg) + '" type="checkbox" ' + (chk(r[F().weg]) ? "checked" : "") + ' /> 🗑️</label>' +
-          
-          '</div>' +
-          '<div id="mMsg_' + r.id + '" style="display:none;font-size:12px;margin-top:6px;"></div>' +
-          '</div>';
-      }
-
-      // ---------- 1b: Admin-Schritt (APP-57) – gleiches Design wie die Self-Care-Checkliste ----------
-      function renderAdminStep() {
-        const items = [
-          { key: "admconnections", emo: "🫶", t: "Connections gepflegt", d: "Kontaktpflege erledigt: mindestens einer Herzensperson geschrieben oder telefoniert; My Connections bei Bedarf aktualisiert." },
-          { key: "admarbeit", emo: "⏱️", t: "Arbeitszeit erfasst", d: "Arbeitszeit der letzten Woche erfasst bzw. geprüft." },
-          { key: "admtickets", emo: "🎫", t: "Ticket-Review gemacht", d: "Wöchentliches 5-Minuten-Ticket-Review mit Vibe gemacht: neue Tickets und Prio 1–2 geprüft (APP-56)." },
-          { key: "admtoolzeit", emo: "🛠️", t: "Tool-Zeit gehalten (3×90 Min)", d: "Drei feste Tool-Fenster à 90 Minuten pro Woche eingeplant und gehalten – Aufbau-Phase bis Ende März, danach Wartungsbetrieb. Was nicht in die Fenster passt, wird Ticket (Regel: Ticket statt Bau)." }
-        ];
-        const done = k => !!st.careDone[k];
-        const allChecked = items.every(c => done(c.key));
-        app.innerHTML = `<div class="panel">
-          <h2>2 · Admin 🗂️</h2>
-          <div style="color:#78716c;font-size:13px;margin-bottom:10px;">Pflichten abseits der Selbstfürsorge – kurz abhaken, dann weiter.</div>
-          ${items.map(c => `<div class="care ${done(c.key) ? "checked" : ""}">
-            <div class="emo">${c.emo}</div>
-            <div class="txt">
-              <div class="t">${c.t}</div>
-              <div class="d">${c.d}</div>
-              <div class="weeks">
-                <label class="wkchip ${done(c.key) ? "on" : ""}">
-                  <input type="checkbox" class="chk" data-key="${c.key}" ${done(c.key) ? "checked" : ""} />
-                  ✓ erledigt
-                </label>
-              </div>
-            </div>
-          </div>`).join("")}
-          <div class="rowbtn">
-            <button class="primary" id="btnAdminNext" ${allChecked ? "" : "disabled"}>Weiter zu Dubletten →</button>
-          </div>
-        </div>`;
-        document.querySelectorAll(".care .chk").forEach(chk => {
-          chk.onchange = e => { st.careDone[chk.dataset.key] = chk.checked; render(); };
-        });
-        document.getElementById("btnAdminNext").onclick = () => { st.adminStep = false; st.step = 2; render(); };
-      }
-
-            // ---------- Schon geschafft: Erledigt-Log als Wortwolke pro Monat (APP-64, 2.98) ----------
-      // ---------- Schon geschafft: Erledigt-Log als Wortwolke pro Monat (APP-64, 2.104) ----------
-      // ---------- Schon geschafft: Erledigt-Log als Wortwolke pro Monat (APP-64, 2.105) ----------
-      // ---------- Schon geschafft: Erledigt-Log pro Monat (APP-64, 2.106) ----------
-      // ---------- Schon geschafft: Erledigt-Log pro Monat (APP-64, 2.108) ----------
-      async function renderDoneCloud() {
-        stepsEl.style.display = "none";
-        app.innerHTML = `<div class="panel" style="max-width:none;"><h2 style="font-size:18px;">🏆 Schon geschafft</h2>
-          <div style="color:#78716c;font-size:12px;margin:4px 0 10px;">Zufällige Auswahl pro Monat – ⭐ dunkel = besonders schwierig oder wichtig.</div>
-          <div id="dcWrap"><div style="text-align:center;color:#78716c;">Lade Erledigt-Log …</div></div>
-          <div style="margin-top:14px;"><button class="primary" id="dcBack">← Zurück zur Übersicht</button></div>
-        </div>`;
-        document.getElementById("dcBack").onclick = () => { st.view = "ovmenu"; render(); };
-        const wrap = document.getElementById("dcWrap");
-        try {
-          const tid = await erledigtLogTableId();
-          if (!tid) { wrap.innerHTML = '<div style="text-align:center;color:#78716c;">Noch kein Erledigt-Log gefunden. Leg die Tabelle \"Erledigt-Log\" (Felder \"Monat\" Text + \"Erledigt\" Langtext) an ODER trage ihre Tabellen-ID im App-Hub ein (Einstellungen → Swipe Planner → \"Tabellen-ID Erledigt-Log\") – die manuelle ID gewinnt immer.</div>'; return; }
-          const data = await api("GET", "/api/database/rows/table/" + tid + "/?user_field_names=true&size=200");
-          const rows = (data.results || []).slice().sort((a, b) => String(b["Monat"] || "").localeCompare(String(a["Monat"] || "")));
-          if (!rows.length) { wrap.innerHTML = '<div style="text-align:center;color:#78716c;">Noch keine Einträge – ab der nächsten erledigten Aufgabe füllt sich das Log.</div>'; return; }
-          const MONATE = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
-          const monthTitle = m => { const mm = String(m || "").match(/^(\d{4})-(\d{2})$/); return mm ? (MONATE[Number(mm[2]) - 1] + " " + mm[1]) : (m || "Ohne Monat"); };
-          const shades = ["#0f766e", "#0891b2", "#b45309", "#7c3aed"];
-          const hashOf = t => Array.from(String(t)).reduce((a, ch) => a + ch.charCodeAt(0), 0);
-          const seededShuffle = (arr, seed) => {
-            const a = arr.slice(); let s2 = seed || 1;
-            for (let i = a.length - 1; i > 0; i--) { s2 = (s2 * 9301 + 49297) % 233280; const j = Math.floor((s2 / 233280) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-            return a;
-          };
-          const wordHtml = ([key, c], maxC) => {
-            const star = key.startsWith("*");
-            const t = star ? key.slice(1) : key;
-            const h = hashOf(t);
-            const size = Math.min(16, 11 + Math.round((c / maxC) * 4) + (star ? 3 : 0));
-            const color = star ? "#1e293b" : shades[h % shades.length];
-            return '<span title="' + (star ? "⭐ Besonders schwierig/wichtig · " : "") + escH(t) + (c > 1 ? " · " + c + "× erledigt" : "") + '" style="display:inline-block;white-space:normal;max-width:200px;margin:2px 7px;line-height:1.2;font-size:' + size + 'px;font-weight:' + (star ? 800 : 600) + ';color:' + color + ';">' + (star ? "⭐ " : "") + escH(t) + (c > 1 ? '<span style="font-size:10px;opacity:.6;">×' + c + '</span>' : '') + '</span>';
-          };
-          wrap.style.display = "grid";
-          wrap.style.gridTemplateColumns = "repeat(auto-fit,minmax(300px,1fr))";   // Monate nebeneinander
-          wrap.style.gap = "10px";
-          wrap.innerHTML = rows.map((r, ri) => {
-            const monat = String(r["Monat"] || "");
-            const lines = String(r["Erledigt"] || "").split("\n").map(x => x.trim()).filter(Boolean)
-              .map(x => x.replace(/^\d{1,2}\.\d{1,2}\.\s*[–\-]\s*/, ""));
-            const counts = {};
-            lines.forEach(t0 => {
-              const star = t0.startsWith("*");
-              const t = (star ? t0.slice(1) : t0).trim();
-              if (!t) return;
-              const key = (star ? "*" : "") + t;
-              counts[key] = (counts[key] || 0) + 1;
-            });
-            const entries = Object.entries(counts);
-            const maxC = Math.max(1, ...entries.map(x => x[1]));
-            const mixed = seededShuffle(entries, hashOf(monat) + 7);
-            const visible = mixed.slice(0, 8);
-            const hidden = mixed.slice(8);
-            return '<div class="panel" style="margin:0;padding:10px;"><div style="font-weight:700;font-size:13px;margin-bottom:4px;">🗓️ ' + escH(monthTitle(monat)) + ' · ' + lines.length + ' erledigt</div>' +
-              '<div style="display:flex;flex-wrap:wrap;align-items:center;padding:2px 0;line-height:1.25;">' + visible.map(x => wordHtml(x, maxC)).join("") + '</div>' +
-              (hidden.length
-                ? '<div style="text-align:center;margin:3px 0 0;"><button class="dcMore ghost" data-ri="' + ri + '" style="border:1px solid #e7e5e4;border-radius:8px;padding:3px 10px;background:#fff;cursor:pointer;font-size:11px;color:#78716c;">＋ ' + hidden.length + ' weitere</button></div>' +
-                  '<div id="dcMore_' + ri + '" style="display:none;border-top:1px dashed #e7e5e4;margin-top:6px;padding-top:2px;"><div style="display:flex;flex-wrap:wrap;align-items:center;padding:2px 0;line-height:1.25;">' + hidden.map(x => wordHtml(x, maxC)).join("") + '</div></div>'
-                : "") +
-              '</div>';
-          }).join("");
-          wrap.querySelectorAll(".dcMore").forEach(b => b.onclick = () => {
-            const ri = b.dataset.ri;
-            const box = document.getElementById("dcMore_" + ri);
-            const open = box.style.display !== "none";
-            box.style.display = open ? "none" : "";
-            const n = b.textContent.match(/\d+/);
-            b.textContent = open ? "＋ " + (n ? n[0] : "") + " weitere" : "− einklappen";
-          });
-        } catch (e) {
-          wrap.innerHTML = '<div style="text-align:center;color:#dc2626;">Konnte das Erledigt-Log nicht laden: ' + escH(String(e.message || e)) + '</div>';
-        }
       }
 
       // ---------- Startseite: Was steht an? ----------
@@ -1480,8 +1099,8 @@
           </div>` : ""}
           <div class="startrow2">
             <div class="startcard small" id="scPrint">
-              <div class="emo">🗂️</div>
-              <div><div class="t">Übersicht</div></div>
+              <div class="emo">🖨️</div>
+              <div><div class="t">Drucken</div></div>
             </div>
             <div class="startcard small" id="scSetup">
               <div class="emo">⚙️</div>
@@ -1493,7 +1112,7 @@
         document.getElementById("scPlanDay").onclick = () => { st.session = null; st.sessionDraft = null; st.wt = null; st.daySwipe = null; st.wtAsked = false; enterWork(); };
         document.getElementById("scDirect").onclick = startDirectSession;
         const scAdv = document.getElementById("scAdvent"); if (scAdv) scAdv.onclick = async () => { st.view = "advent"; try { st.adventRows = await loadRows(false); } catch (e) { st.adventRows = []; } render(); };
-        document.getElementById("scPrint").onclick = () => { st.view = "ovmenu"; render(); };
+        document.getElementById("scPrint").onclick = () => { st.view = "print"; render(); };
         document.getElementById("scSetup").onclick = () => { st.view = null; render(); };
         checkNewTasks();
       }
@@ -1508,9 +1127,9 @@
           if (st.newCheckRun !== myRun) return;   // ein neuerer Check ist unterwegs: dieser Lauf verwirft sich selbst
           const known = knownSet(all);
           if (!known.size) { markKnown(all); return; }   // Erster Start (noch nichts gesehen): aktuelle Aufgaben als bekannt speichern, kein Hinweis
-          const fresh = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r) && !known.has(String(r.id)));
+          const fresh = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !known.has(String(r.id)));
           const sd = document.getElementById("scDirect");
-          const hasDayOrder = all.some(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r) && r[F().tagesprio] !== null && r[F().tagesprio] !== undefined && r[F().tagesprio] !== "");   // 2.76: gespeicherte Tagesprio-Reihenfolge reicht ebenfalls
+          const hasDayOrder = all.some(r => !isDoneVal(r[F().done]) && !isWeg(r) && r[F().tagesprio] !== null && r[F().tagesprio] !== undefined && r[F().tagesprio] !== "");   // 2.76: gespeicherte Tagesprio-Reihenfolge reicht ebenfalls
           if (sd) sd.classList.toggle("off", !(dayPlanIds(all) || hasDayOrder));
           const doneN = all.filter(r => isDoneVal(r[F().done]) || fmt(r[F().status]) === "Nicht mehr relevant").length;
           if (doneN >= 10 && st.view === "start") {
@@ -1574,7 +1193,7 @@
             const e = adv[d];
             const r = (st.adventRows || []).find(x => Number(x.id) === Number(e.taskId)) || byTitle(e.title);
             if (!r) continue;
-            try { await patchRowDoneAware(r.id, { [F().wegtag]: isoOfDay(d) });
+            try { await patchRow(r.id, { [F().wegtag]: isoOfDay(d) });
                   r[F().wegtag] = isoOfDay(d);
                   if (e.taskId !== r.id) { e.taskId = r.id; adv[d] = e; saveAdvent(adv); }
                   migOk++; } catch (err) { migFail++; }
@@ -1613,7 +1232,7 @@
           let cand = away ? pool.filter(isOrts) : pool.filter(r => !isOrts(r));
           if (!cand.length) cand = pool;   // Fallback: dann eben ortsungebunden
           const t = cand[Math.floor(Math.random() * cand.length)];
-          try { await patchRowDoneAware(t.id, { [F().wegtag]: iso }); t[F().wegtag] = iso; }   // global einrasten: Tag steht in Baserow, gilt auf allen Geraeten
+          try { await patchRow(t.id, { [F().wegtag]: iso }); t[F().wegtag] = iso; }   // global einrasten: Tag steht in Baserow, gilt auf allen Geraeten
           catch (e) { document.getElementById("advErr").textContent = "Speichern fehlgeschlagen – " + e.message + (wegTagMissing ? " (Feld „" + F().wegtag + "“ fehlt wohl in Baserow)" : ""); return; }
           const lk = advLegacyKey(iso);
           if (lk !== null) { adv[lk] = { taskId: t.id, title: fmt(t[F().title]), done: false }; saveAdvent(adv); }
@@ -1643,7 +1262,7 @@
           b.disabled = true; b.textContent = "…";
           const body = donePatch();
           if (!rd) body[F().wegtag] = iso;   // Legacy-Eintrag aus localStorage nach Baserow migrieren
-          try { await patchRowDoneAware(o.taskId, body); st.printRows = null; }
+          try { await patchRow(o.taskId, body); st.printRows = null; }
           catch (e) { document.getElementById("advErr").textContent = "Speichern fehlgeschlagen – " + e.message; b.disabled = false; b.textContent = "✓ Erledigt"; return; }
           const row = (st.adventRows || []).find(r => r.id === o.taskId);
           if (row) { row[F().done] = true; if (F().donedate) row[F().donedate] = todayISO(); }
@@ -1661,7 +1280,7 @@
           ub.onclick = async () => {
             ub.disabled = true; ub.textContent = "…";
             const body = { [F().done]: false }; if (F().donedate) body[F().donedate] = "";   // Done zurücksetzen, wegtag bleibt: Türchen bleibt derselbe Task
-            try { await patchRowDoneAware(rdToday.id, body); st.printRows = null; }
+            try { await patchRow(rdToday.id, body); st.printRows = null; }
             catch (e) { document.getElementById("advErr").textContent = "Speichern fehlgeschlagen – " + e.message; ub.disabled = false; ub.textContent = "↩️ Rückgängig"; return; }
             rdToday[F().done] = false; if (F().donedate) rdToday[F().donedate] = "";
             const lkT = advLegacyKey(todayISO()); if (lkT !== null && adv[lkT]) { adv[lkT].done = false; saveAdvent(adv); }
@@ -1749,12 +1368,12 @@
             const nId = Number(id);
             const row = st.adventRows.find(r => r.id === nId);
             if (s.weg[id] !== true) {
-              try { await patchRowDoneAware(nId, { [F().weg]: false }); } catch (e) { errs.push(fmt((row || {})[F().title]) + ": " + e.message); }
+              try { await patchRow(nId, { [F().weg]: false }); } catch (e) { errs.push(fmt((row || {})[F().title]) + ": " + e.message); }
               continue;
             }
             const body = { [F().weg]: true };
             if (s.orts[id] !== undefined) body[F().orts] = !!s.orts[id];
-            try { await patchRowDoneAware(nId, body); } catch (e) { errs.push(fmt((row || {})[F().title]) + ": " + e.message); }
+            try { await patchRow(nId, body); } catch (e) { errs.push(fmt((row || {})[F().title]) + ": " + e.message); }
           }
           if (errs.length) { document.getElementById("advlErr").textContent = "Speichern fehlgeschlagen – " + errs.join(" · "); btn.disabled = false; btn.textContent = "💾 Speichern & zum Kalender →"; return; }
           st.printRows = null;
@@ -1799,7 +1418,7 @@
         btn.disabled = true; btn.textContent = "Speichere …";
         try {
           if (val !== (r[F().deadline] || "")) {
-            await patchRowDoneAware(r.id, { [F().deadline]: val || null });
+            await patchRow(r.id, { [F().deadline]: val || null });
             r[F().deadline] = val;
           }
           st.intake.lastDd = r;
@@ -1872,11 +1491,11 @@
             try {
               if (v === "hold" || v === "out") {
                 const sNew = v === "hold" ? "Vielleicht" : "Nicht mehr relevant";
-                if (r[F().status] !== sNew) { await patchRowDoneAware(r.id, { [F().status]: sNew }); r[F().status] = sNew; }
+                if (r[F().status] !== sNew) { await patchRow(r.id, { [F().status]: sNew }); r[F().status] = sNew; }
                 markKnown([r]);   // 2.58: behandelt = gesehen
                 intakeNext();
               } else {
-                await patchRowDoneAware(r.id, donePatch());
+                await patchRow(r.id, donePatch());
                 r[F().done] = true; if (F().donedate) r[F().donedate] = todayISO();
                 askRecurringNext(r, intakeNext);
               }
@@ -1889,9 +1508,9 @@
         app.innerHTML = `<div class="panel" style="text-align:center"><p class="desc">Speichere neue Prio-Reihenfolge …</p></div>`;
         const bumps = ranked.filter(x => (Number(x[F().prio]) || 0) >= pos).sort((a, b) => (Number(b[F().prio]) || 0) - (Number(a[F().prio]) || 0));   // 2.24: numerisch sicher (String-Prios in Baserow)
         try {
-          await patchRowDoneAware(r.id, { [F().prio]: pos });
+          await patchRow(r.id, { [F().prio]: pos });
           r[F().prio] = pos;
-          for (const x of bumps) { const np = (Number(x[F().prio]) || 0) + 1; await patchRowDoneAware(x.id, { [F().prio]: np }); x[F().prio] = np; }   // 2.24: kein "2"+1="21" String-Bug
+          for (const x of bumps) { const np = (Number(x[F().prio]) || 0) + 1; await patchRow(x.id, { [F().prio]: np }); x[F().prio] = np; }   // 2.24: kein "2"+1="21" String-Bug
           markKnown([r]);   // 2.58 Bugfix: eingesortiert = gesehen (vorher blieben Aufgaben ewig "neu", wenn der Tages-Abschluss nie kam)
           intakeNext();
         } catch (e) {
@@ -1955,7 +1574,7 @@
         catch (e) { st.view = null; st.setupError = "Verbindung fehlgeschlagen – " + e.message; render(); return; }
         const known = knownSet(all);
         if (!known.size) { markKnown(all); thenFn(all); return; }   // erster Start: alles gilt als bekannt
-        const fresh = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r) && !known.has(String(r.id)));
+        const fresh = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !known.has(String(r.id)));
         if (!fresh.length) { thenFn(all); return; }
         // 2.58: Nur fragen, wenn es schon eine Struktur gibt; sonst direkt weiter (alle Tasks gleich behandelt)
         if (dayMode) {
@@ -1963,13 +1582,13 @@
           renderNewTasksPanel(fresh, all, thenFn, true);
           return;
         }
-        const hasPrio = all.some(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r) && r[F().prio] !== null && r[F().prio] !== undefined && r[F().prio] !== "");
+        const hasPrio = all.some(r => !isDoneVal(r[F().done]) && !isWeg(r) && r[F().prio] !== null && r[F().prio] !== undefined && r[F().prio] !== "");
         if (!hasPrio) { markKnown(fresh); thenFn(all); return; }   // noch keine Prio-Reihenfolge: komplettes Ritual ohne Vorfrage
         renderNewTasksPanel(fresh, all, thenFn, false);
       }
       // 2.58: "Was willst du mit den neuen Aufgaben machen?" - Liste mit Einzel-Einsortierung, alles-neu-Machen oder Home
       function renderNewTasksPanel(fresh, all, thenFn, dayMode) {
-        const remaining = fresh.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r));
+        const remaining = fresh.filter(r => !isDoneVal(r[F().done]) && !isWeg(r));
         if (!remaining.length) { thenFn(all); return; }
         stepsEl.style.display = "none";
         updateHomebar();
@@ -2024,8 +1643,8 @@
           const pos = Number(el.dataset.pos);
           app.innerHTML = `<div class="panel" style="text-align:center"><p class="desc">Speichere Tagesplan …</p></div>`;
           try {
-            await patchRowDoneAware(r.id, { [F().tagesprio]: pos + 1 }); r[F().tagesprio] = pos + 1;
-            for (let i = pos; i < dpi.length; i++) { const np = i + 2; if ((dpi[i][F().tagesprio] || 0) !== np) { await patchRowDoneAware(dpi[i].id, { [F().tagesprio]: np }); dpi[i][F().tagesprio] = np; } }
+            await patchRow(r.id, { [F().tagesprio]: pos + 1 }); r[F().tagesprio] = pos + 1;
+            for (let i = pos; i < dpi.length; i++) { const np = i + 2; if ((dpi[i][F().tagesprio] || 0) !== np) { await patchRow(dpi[i].id, { [F().tagesprio]: np }); dpi[i][F().tagesprio] = np; } }
             const ids = dpi.map(x => x.id); ids.splice(pos, 0, r.id); saveDayPlan(ids, all);
             markKnown([r]);   // 2.58: eingesortiert = gesehen, damit die Aufgabe nicht ewig als "neu" gilt
             back();
@@ -2036,7 +1655,7 @@
       function continueRitual(all) {
         const seenIds = new Set(all.map(r => r.id));
         (st.rows || []).forEach(r => { if (!seenIds.has(r.id) && !isDoneVal(r[F().done])) all.push(r); });   // 2.32: neu angelegte Recurring-Tasks mitnehmen
-        st.rows = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r));
+        st.rows = all.filter(r => !isDoneVal(r[F().done]) && !isWeg(r));
         st.view = null; st.step = 1; stepsEl.style.display = ""; render();
       }
       async function enterWork() {
@@ -2055,13 +1674,18 @@
 
       // ---------- Prio-Check vor jeder Session: "Aktuelle Prio bis X, so lassen?" ----------
       function renderPrioCheck(rows, then) {
-        const open = rows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r) && fmt(r[F().status]) !== "Nicht mehr relevant");   // 2.52: "Mach ich nicht mehr" raus aus dem Prio-Check
+        const open = rows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && fmt(r[F().status]) !== "Nicht mehr relevant");   // 2.52: "Mach ich nicht mehr" raus aus dem Prio-Check
         // Tages-Auswahl für heute vorhanden? -> Tag-Check statt Wochen-Prio-Check
         let dayMode = false;
+        let dayTitle = "";
         const dayRows = (dayPlanIds(open) || []).map(id => open.find(r => r.id === id)).filter(Boolean);
         let orig;
-        if (dayRows.length) { dayMode = true; orig = dayRows; }
-        else {
+        if (dayRows.length) { dayMode = true; orig = dayRows; dayTitle = "Deine <b>Tages-Auswahl für heute</b> – so lassen?"; }
+        else {   // 2.78: Ohne heutige Auswahl, aber mit gespeicherter Tagesprio-Reihenfolge: DIESE als Tages-Check zeigen (statt Wochen-Prio), damit der Check genau die Liste bestaetigt, die die Direkt-Session dann auch nutzt
+          const tpRows = open.filter(r => r[F().tagesprio] !== null && r[F().tagesprio] !== undefined && r[F().tagesprio] !== "")
+            .sort((a, b) => (Number(a[F().tagesprio]) || 9999) - (Number(b[F().tagesprio]) || 9999));
+          if (tpRows.length) { dayMode = true; orig = tpRows; dayTitle = "Deine <b>gespeicherte Tages-Reihenfolge</b> (noch keine heutige Auswahl) – so lassen?"; }
+          else {
         const later = v => !!v && !ddLE(v, horizonDate());
         const inPeriod = open.filter(r => {
           const p = r[F().prio];
@@ -2070,6 +1694,7 @@
         });
         orig = (inPeriod.length ? inPeriod : open.filter(r => r[F().prio] !== null && r[F().prio] !== undefined && r[F().prio] !== ""))
           .slice().sort((a, b) => a[F().prio] - b[F().prio]);
+          }
         }   // 2.25: kein "const" mehr (hat die aeussere orig-Variable überschattet -> TypeError -> Endlos-"Lade Aufgaben")
         if (!orig.length) { then(); return; }
         const pf = dayMode ? F().tagesprio : F().prio;
@@ -2079,7 +1704,7 @@
           const sel = list.map(id => rows.find(r => r.id === id)).filter(Boolean);
           app.innerHTML = `<div class="panel">
             <h2>${dayMode ? "☀️ Tages-Check" : "⚡ Prio-Check"}</h2>
-            <p class="desc">${dayMode ? "Deine <b>Tages-Auswahl für heute</b> – so lassen?" : `Aktuelle Prio bis <b>${fmtDate(horizonDate())}</b> – so lassen?`}</p>
+            <p class="desc">${dayMode ? dayTitle : `Aktuelle Prio bis <b>${fmtDate(horizonDate())}</b> – so lassen?`}</p>
             <div class="group"><h3>${edit ? "✏️ Anpassen – ⇧/⇩ sortieren, ✕ rauswerfen" : "Reihenfolge"}</h3>
               ${sel.map((r, i) => `<div class="item" style="align-items:center;gap:8px">
                 <span class="nr" style="color:#4f46e5">${i + 1}</span>
@@ -2114,12 +1739,12 @@
                 const pos = list.indexOf(r.id);
                 const np = pos >= 0 ? pos + 1 : null;
                 if (np !== (r[pf] === null || r[pf] === undefined || r[pf] === "" ? null : r[pf])) {
-                  try { await patchRowDoneAware(r.id, { [pf]: np }); r[pf] = np; }
+                  try { await patchRow(r.id, { [pf]: np }); r[pf] = np; }
                   catch (e) { errs.push(fmt(r[F().title]) + ": " + e.message); }
                 }
               }
               const selSet = new Set(list);
-              for (const r of orig) if (origIds.has(r.id) === true && !selSet.has(r.id) && (r[pf] !== null && r[pf] !== undefined && r[pf] !== "")) { try { await patchRowDoneAware(r.id, { [pf]: null }); r[pf] = null; } catch (e) { errs.push(fmt(r[F().title]) + ": " + e.message); } }
+              for (const r of orig) if (origIds.has(r.id) === true && !selSet.has(r.id) && (r[pf] !== null && r[pf] !== undefined && r[pf] !== "")) { try { await patchRow(r.id, { [pf]: null }); r[pf] = null; } catch (e) { errs.push(fmt(r[F().title]) + ": " + e.message); } }
               if (dayMode) saveDayPlan(list, orig);
               if (errs.length) { document.getElementById("pcErr").textContent = "Speichern fehlgeschlagen – " + errs.join(" · "); btn.disabled = false; btn.textContent = "✅ Speichern & weiter"; return; }
               then();
@@ -2154,7 +1779,7 @@
         updateHomebar();
         st.allRows = rows;
         renderPrioCheck(rows, () => {
-        const open = rows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r));
+        const open = rows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r));
         const statusTxt = r => fmt(r[F().status]);
         const hasStatus = open.some(r => statusTxt(r));
         const poolAll = hasStatus ? open.filter(r => ["", "Akut relevant"].includes(statusTxt(r))) : open;
@@ -2196,7 +1821,7 @@
             return;
           }
         }
-        const open = st.printRows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r) && fmt(r[F().status]) !== "Nicht mehr relevant");   // 2.51: "Mach ich nicht mehr" raus aus der Druckansicht
+        const open = st.printRows.filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && fmt(r[F().status]) !== "Nicht mehr relevant");   // 2.51: "Mach ich nicht mehr" raus aus der Druckansicht
         const isDay = pr.mode === "day";
         const cutISO = horizonDate();
         const html = buildPrintHtml(open, pr, isDay ? todayISO() : cutISO, isDay);
@@ -2315,7 +1940,7 @@
         const stale = document.getElementById("btnAdvUndo"); if (stale && st.view !== "advent") stale.remove();
       }
       function toHome() {
-        st.view = "start"; st.mode = null; st.ended = false; st.step = 0; st.adminStep = false;
+        st.view = "start"; st.mode = null; st.ended = false; st.step = 0;
         st.rows = []; st.r1 = null; st.r2 = null; st.ddE = null; st.pushSel = null; st.pushTarget = null; st.pushFlow = null; st.pushPreInit = false; st.launchDone = false; st.launchShown = false; st.urgentDays = null; st.ddCutoff = null;
         st.session = null; st.sessionDraft = null; st.daySwipe = null; st.wt = null;
         st.tournament = null; st.finalList = null; st.printRows = null;
@@ -2344,9 +1969,8 @@
         toHome();
       }
       function skipStep() {
-        if (st.adminStep) { st.adminStep = false; st.step = 2; render(); return; }   // 2.89: Admin ueberspringbar
         switch (st.step) {
-          case 1: st.adminStep = true; render(); break;                       // Kalender überspringen
+          case 1: st.step = 2; break;                       // Kalender überspringen
           case 2: st.r1 = st.r1 || {}; st.r1Hist = []; st.r1Queue = queueByBereich(st.rows); st.step = 3; break;   // Dubletten überspringen, aber Swipe-Status sauber initialisieren (sonst Crash in renderDeadlines)
           case 3:                                        // Swipe 1: Rest gilt als „noch aktuell"
             st.r1 = st.r1 || {};
@@ -2394,7 +2018,7 @@
               && r[F().prio] !== null && r[F().prio] !== undefined && r[F().prio] !== "") body[F().prio] = null;
           if (r._ddChanged) body[F().deadline] = r[F().deadline] || null;
           if (!Object.keys(body).length) continue;
-          try { await patchRowDoneAware(r.id, body); saved++; }
+          try { await patchRow(r.id, body); saved++; }
           catch (e) { st.errors.push(fmt(r[F().title]) + ": " + e.message); }
         }
         st.ended = true;
@@ -2554,12 +2178,7 @@
             title: rows.length + " Aufgabe(n) archivieren?",
             text: "Zuerst wird eine CSV mit allen Daten heruntergeladen. Erst danach entscheidest du im nächsten Dialog, ob wirklich gelöscht wird." + (wegN ? "\n\n🛡️ " + wegN + " Weg-Damit-Aufgabe(n) werden NICHT gelöscht (Türchen-Schutz)." : ""),
             buttons: [{ t: "\u2b07\ufe0f CSV laden & weiter", primary: true, v: true }, { t: "Abbrechen", v: false }],
-            done: async v => {
-              if (!v) { resetBtn(); return; }
-              btn.textContent = "Sternchen-Runde …";
-              try { await starLogLines(rows); } catch (e) {}   // 2.100 (APP-64): pro erledigter Aufgabe fragen, ob besonders schwierig/wichtig
-              archExport(rows, btn, errEl, resetBtn);
-            }
+            done: v => { if (v) archExport(rows, btn, errEl, resetBtn); else resetBtn(); }
           });
         }
         async function archExport(rows, btn, errEl, resetBtn) {
@@ -2630,7 +2249,7 @@
               if (r[F().prio] !== null && r[F().prio] !== undefined && r[F().prio] !== "") body[F().prio] = null;
               if (auchTagesprio && r[F().tagesprio] !== null && r[F().tagesprio] !== undefined && r[F().tagesprio] !== "") body[F().tagesprio] = null;
               if (!Object.keys(body).length) continue;
-              try { await patchRowDoneAware(r.id, body); n++; }
+              try { await patchRow(r.id, body); n++; }
               catch (e) { errs.push(fmt(r[F().title]) + ": " + e.message); }
             }
             st.printRows = null;
@@ -2700,7 +2319,7 @@
         const sel = document.getElementById("fCareWeeks");
         if (sel) sel.onchange = e => { st.careWeeks = parseInt(e.target.value) || weeksOfHorizon(); render(); };
         const btn = document.getElementById("btnCareNext");
-        if (btn) btn.onclick = () => { st.adminStep = true; render(); };
+        if (btn) btn.onclick = () => { st.step = 2; render(); };
       }
 
       // ---------- 2: Dubletten-Check pro Lebensbereich ----------
@@ -2779,7 +2398,7 @@
             }
           });
         });
-        document.getElementById("btnReload").onclick = async () => { st.rows = (await loadRows()).filter(r => !isDoneVal(r[F().done]) && !isWeg(r) && !notYetRelevant(r)); render(); };
+        document.getElementById("btnReload").onclick = async () => { st.rows = (await loadRows()).filter(r => !isDoneVal(r[F().done]) && !isWeg(r)); render(); };
         document.getElementById("btnNext").onclick = () => {
           st.r1Queue = queueByBereich(st.rows);
           st.r1 = {}; st.r1Hist = []; st.step = 3; render();
@@ -2984,7 +2603,7 @@
           const newTitle = r[F().geplant] ? titleWithGeplant(val, r[F().geplant]) : stripDateSuffix(val);
           btn.disabled = true; btn.textContent = "Speichere …";
           try {
-            await patchRowDoneAware(r.id, { [F().title]: newTitle });
+            await patchRow(r.id, { [F().title]: newTitle });
             r[F().title] = newTitle;
             render();
           } catch (e) {
@@ -3052,7 +2671,7 @@
             if (newFs !== oldFs) body[F().firststep] = newFs || null;
             if (!Object.keys(body).length) continue;
             try {
-              await patchRowDoneAware(r.id, body);
+              await patchRow(r.id, body);
               if (F().schwergewicht in body) r[F().schwergewicht] = newHw;
               if (F().firststep in body) r[F().firststep] = newFs || null;
             } catch (e) { errs.push(fmt(r[F().title]) + ": " + e.message); }
@@ -3316,7 +2935,7 @@
             if (r._gpChanged) body[F().geplant] = r[F().geplant] || null;
             if (r._gpChanged) body[F().title] = fmt(r[F().title]);
             if (!Object.keys(body).length) continue;
-            try { await patchRowDoneAware(r.id, body); st.pushed++; }
+            try { await patchRow(r.id, body); st.pushed++; }
             catch (e) { st.errors.push(r[F().title] + ": " + e.message); }
           }
           if (st.pushTarget === "day" && st.pushSel.length) saveDayPlan(st.pushSel, st.rows || st.allRows || []);   // Tages-Auswahl gilt heute
