@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.104</div>
+    <div class="ver">Swipe-Planner · Version 2.105</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1349,6 +1349,7 @@
 
             // ---------- Schon geschafft: Erledigt-Log als Wortwolke pro Monat (APP-64, 2.98) ----------
       // ---------- Schon geschafft: Erledigt-Log als Wortwolke pro Monat (APP-64, 2.104) ----------
+      // ---------- Schon geschafft: Erledigt-Log als Wortwolke pro Monat (APP-64, 2.105) ----------
       async function renderDoneCloud() {
         stepsEl.style.display = "none";
         app.innerHTML = `<div class="panel" style="max-width:none;"><h2>🏆 Schon geschafft</h2>
@@ -1364,7 +1365,8 @@
           const data = await api("GET", "/api/database/rows/table/" + tid + "/?user_field_names=true&size=200");
           const rows = (data.results || []).slice().sort((a, b) => String(b["Monat"] || "").localeCompare(String(a["Monat"] || "")));
           if (!rows.length) { wrap.innerHTML = '<div style="text-align:center;color:#78716c;">Noch keine Einträge – ab der nächsten erledigten Aufgabe füllt sich das Log.</div>'; return; }
-          const palette = ["#334155", "#0f766e", "#57534e"];   // ruhig: dunkles Blaugrau, Petrol, Warmgrau
+          // Hell/Dunkel-Abwechslung innerhalb einer ruhigen Palette (Petrol + Blaugrau)
+          const shades = ["#115e59", "#99f6e4", "#1e293b", "#cbd5e1"];
           const hashOf = t => Array.from(String(t)).reduce((a, ch) => a + ch.charCodeAt(0), 0);
           wrap.innerHTML = rows.map(r => {
             const monat = String(r["Monat"] || "Ohne Monat");
@@ -1380,19 +1382,22 @@
             });
             const entries = Object.entries(counts);
             const maxC = Math.max(1, ...entries.map(x => x[1]));
-            const words = entries
-              .slice().sort((a, b) => (hashOf(a[0]) % 97) - (hashOf(b[0]) % 97))   // durcheinander statt sortiert
-              .map(([key, c]) => {
-                const star = key.startsWith("*");
-                const t = star ? key.slice(1) : key;
-                const h = hashOf(t);
-                const size = Math.min(46, 15 + Math.round((c / maxC) * 22) + (star ? 8 : 0));
-                const vert = h % 3 === 0;   // ca. ein Drittel vertikal, wie klassische Wortwolken
-                const color = palette[h % palette.length];
-                return '<span title="' + (star ? "⭐ Besonders schwierig/wichtig · " : "") + escH(t) + (c > 1 ? " · " + c + "× erledigt" : "") + '" style="display:inline-block;margin:2px 8px;line-height:1.05;font-size:' + size + 'px;font-weight:700;color:' + color + ';' + (vert ? "writing-mode:vertical-rl;" : "") + '">' + (star ? "⭐ " : "") + escH(t) + (c > 1 ? '<span style="font-size:11px;opacity:.55;">×' + c + '</span>' : '') + '</span>';
-              }).join("");
-            return '<div class="panel" style="max-width:none;margin:0 0 14px;"><div style="font-weight:700;margin-bottom:6px;">🗓️ ' + escH(monat) + ' · ' + lines.length + ' erledigt</div>' +
-              '<div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:0 14px;padding:8px 4px;line-height:1.1;">' + words + '</div></div>';
+            const mixed = entries.slice().sort((a, b) => (hashOf(a[0]) % 97) - (hashOf(b[0]) % 97));   // durcheinander
+            const wordHtml = ([key, c]) => {
+              const star = key.startsWith("*");
+              const t = star ? key.slice(1) : key;
+              const h = hashOf(t);
+              const size = Math.min(42, 14 + Math.round((c / maxC) * 20) + (star ? 7 : 0));
+              const color = shades[h % shades.length];
+              return '<span title="' + (star ? "⭐ Besonders schwierig/wichtig · " : "") + escH(t) + (c > 1 ? " · " + c + "× erledigt" : "") + '" style="display:inline-block;white-space:normal;max-width:250px;margin:-4px 7px;line-height:1.04;font-size:' + size + 'px;font-weight:700;color:' + color + ';text-shadow:0 0 6px #fff,0 0 3px #fff;">' + (star ? "⭐ " : "") + escH(t) + (c > 1 ? '<span style="font-size:11px;opacity:.6;">×' + c + '</span>' : '') + '</span>';
+            };
+            // Zu viele Eintraege? -> mehrere Wolken pro Monat untereinander (je max. 24 Woerter)
+            const chunks = [];
+            for (let i = 0; i < mixed.length; i += 24) chunks.push(mixed.slice(i, i + 24));
+            const clouds = chunks.map((ch, ci) =>
+              '<div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;padding:' + (ci > 0 ? "8px" : "4px") + ' 4px;line-height:0.98;column-gap:14px;">' + ch.map(wordHtml).join("") + '</div>'
+            ).join('<div style="border-top:1px dashed #e7e5e4;margin:4px 20%;"></div>');
+            return '<div class="panel" style="max-width:none;margin:0 0 14px;"><div style="font-weight:700;margin-bottom:4px;">🗓️ ' + escH(monat) + ' · ' + lines.length + ' erledigt</div>' + clouds + '</div>';
           }).join("");
         } catch (e) {
           wrap.innerHTML = '<div style="text-align:center;color:#dc2626;">Konnte das Erledigt-Log nicht laden: ' + escH(String(e.message || e)) + '</div>';
