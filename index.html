@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.100</div>
+    <div class="ver">Swipe-Planner · Version 2.101</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -422,6 +422,10 @@
           const existing = (data.results || []).find(r => String(r["Monat"] || "").trim() === month);
           if (existing) {
             const cur = String(existing["Erledigt"] || "");
+            const dayPart = String(now.getDate()).padStart(2, "0") + "." + String(now.getMonth() + 1).padStart(2, "0") + ".";
+            const nameOf = s => { const m = String(s).trim().match(/^\d{1,2}\.\d{1,2}\.\s*[–\-]\s*(.*)$/); return m ? m[1] : String(s).trim(); };
+            const dup = cur.split("\n").some(l => String(l).trim().startsWith(dayPart) && nameOf(l).replace(/^\*/, "").trim() === title);
+            if (dup) return;   // 2.101: gleiche Aufgabe am selben Tag nicht doppelt loggen (Reccurrings an anderen Tagen bleiben mehrfach)
             await api("PATCH", "/api/database/rows/table/" + tid + "/" + existing.id + "/?user_field_names=true", { "Erledigt": (cur ? cur + "\n" : "") + dayLine });
           } else {
             await api("POST", "/api/database/rows/table/" + tid + "/?user_field_names=true", { "Monat": month, "Erledigt": dayLine });
@@ -431,24 +435,32 @@
       // 2.100 (APP-64): Sternchen-Abfrage beim Archivieren – welche Aufgabe war besonders schwierig/wichtig?
       async function starLogLines(rows) {
         try {
+          const doneRows = rows.filter(r => isDoneVal(r[F().done]));
+          if (!doneRows.length) return;
+          const picks = await new Promise(resolve => {
+            const ov = document.createElement("div");
+            ov.className = "dlg-ov";
+            ov.innerHTML = '<div class="dlg" style="max-height:75vh;overflow:auto;"><h3>🏆 Was war besonders schwierig oder wichtig?</h3>' +
+              '<p style="font-size:13px;color:#78716c;margin:4px 0 10px;">Tippe Aufgaben an, um Sternchen zu verteilen (erneutes Tippen entfernt). Danach unten weiter.</p>' +
+              doneRows.map((r, i) => { const t = fmt(r[F().title]) || "(ohne Namen)"; return '<div data-i="' + i + '" class="starRow" style="display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid #e7e5e4;border-radius:10px;margin:6px 0;cursor:pointer;background:#fff;"><span class="starMark" style="font-size:19px;color:#d6d3d1;">☆</span><span style="font-size:14px;">' + escH(t) + '</span></div>'; }).join("") +
+              '<div class="rowbtn"><button class="primary" id="starOk">Weiter →</button></div></div>';
+            document.body.appendChild(ov);
+            const sel = new Set();
+            ov.querySelectorAll(".starRow").forEach(el => el.onclick = () => {
+              const i = Number(el.dataset.i); const mk = el.querySelector(".starMark");
+              if (sel.has(i)) { sel.delete(i); mk.textContent = "☆"; mk.style.color = "#d6d3d1"; }
+              else { sel.add(i); mk.textContent = "⭐"; mk.style.color = "#f59e0b"; }
+            });
+            ov.querySelector("#starOk").onclick = () => { ov.remove(); resolve(new Set(doneRows.filter((r, i) => sel.has(i)))); };
+          });
+          if (!picks.size) return;
           const tid = await erledigtLogTableId();
           if (!tid) return;
           const data = await api("GET", "/api/database/rows/table/" + tid + "/?user_field_names=true&size=200");
           const byMonth = {};
           (data.results || []).forEach(r => { byMonth[String(r["Monat"] || "")] = r; });
-          for (const r of rows) {
-            if (!isDoneVal(r[F().done])) continue;   // nur echte Erledigte, nicht "Nicht mehr relevant"
+          for (const r of picks) {
             const title = fmt(r[F().title]) || "(ohne Namen)";
-            let star = false;
-            try {
-              star = await new Promise(resolve => askDialog({
-                title: "🏆 Besonders geschafft?",
-                text: "\"" + title + "\" – war das besonders schwierig oder wichtig für dich?",
-                buttons: [{ t: "⭐ Ja, Sternchen", v: true }, { t: "Nein, normal", v: false }],
-                done: resolve
-              }));
-            } catch (e) { star = false; }
-            if (!star) continue;
             const dd = r[F().donedate] ? String(r[F().donedate]).slice(0, 10) : null;
             const months = Object.keys(byMonth).sort((a, b) => (dd && a === dd.slice(0, 7) ? -1 : 0) - (dd && b === dd.slice(0, 7) ? -1 : 0));
             for (const mon of months) {
@@ -469,7 +481,7 @@
           }
         } catch (e) {}
       }
-            const patchRowDoneAware = (id, body) => {
+      const patchRowDoneAware = (id, body) => {
         const p = patchRow(id, body);
         if (body && body[F().done] === true) { p.then(() => logDoneTask(id)).catch(() => {}); }
         return p;
