@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.107</div>
+    <div class="ver">Swipe-Planner · Version 2.108</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1378,12 +1378,13 @@
       // ---------- Schon geschafft: Erledigt-Log als Wortwolke pro Monat (APP-64, 2.104) ----------
       // ---------- Schon geschafft: Erledigt-Log als Wortwolke pro Monat (APP-64, 2.105) ----------
       // ---------- Schon geschafft: Erledigt-Log pro Monat (APP-64, 2.106) ----------
+      // ---------- Schon geschafft: Erledigt-Log pro Monat (APP-64, 2.108) ----------
       async function renderDoneCloud() {
         stepsEl.style.display = "none";
-        app.innerHTML = `<div class="panel"><h2 style="font-size:18px;">🏆 Schon geschafft</h2>
+        app.innerHTML = `<div class="panel" style="max-width:none;"><h2 style="font-size:18px;">🏆 Schon geschafft</h2>
           <div style="color:#78716c;font-size:12px;margin:4px 0 10px;">Zufällige Auswahl pro Monat – ⭐ dunkel = besonders schwierig oder wichtig.</div>
           <div id="dcWrap"><div style="text-align:center;color:#78716c;">Lade Erledigt-Log …</div></div>
-          <div style="margin-top:16px;"><button class="primary" id="dcBack">← Zurück zur Übersicht</button></div>
+          <div style="margin-top:14px;"><button class="primary" id="dcBack">← Zurück zur Übersicht</button></div>
         </div>`;
         document.getElementById("dcBack").onclick = () => { st.view = "ovmenu"; render(); };
         const wrap = document.getElementById("dcWrap");
@@ -1395,28 +1396,24 @@
           if (!rows.length) { wrap.innerHTML = '<div style="text-align:center;color:#78716c;">Noch keine Einträge – ab der nächsten erledigten Aufgabe füllt sich das Log.</div>'; return; }
           const MONATE = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
           const monthTitle = m => { const mm = String(m || "").match(/^(\d{4})-(\d{2})$/); return mm ? (MONATE[Number(mm[2]) - 1] + " " + mm[1]) : (m || "Ohne Monat"); };
-          // Stern-Tasks dunkel, alle anderen in ruhigen Farbtönen
           const shades = ["#0f766e", "#0891b2", "#b45309", "#7c3aed"];
           const hashOf = t => Array.from(String(t)).reduce((a, ch) => a + ch.charCodeAt(0), 0);
-          // Seed-Shuffle pro Monat: stabil pro Monat, aber zufaellig gemischt
           const seededShuffle = (arr, seed) => {
-            const a = arr.slice();
-            let s2 = seed || 1;
-            for (let i = a.length - 1; i > 0; i--) {
-              s2 = (s2 * 9301 + 49297) % 233280;
-              const j = Math.floor((s2 / 233280) * (i + 1));
-              [a[i], a[j]] = [a[j], a[i]];
-            }
+            const a = arr.slice(); let s2 = seed || 1;
+            for (let i = a.length - 1; i > 0; i--) { s2 = (s2 * 9301 + 49297) % 233280; const j = Math.floor((s2 / 233280) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
             return a;
           };
           const wordHtml = ([key, c], maxC) => {
             const star = key.startsWith("*");
             const t = star ? key.slice(1) : key;
             const h = hashOf(t);
-            const size = Math.min(20, 12 + Math.round((c / maxC) * 6) + (star ? 3 : 0));
+            const size = Math.min(16, 11 + Math.round((c / maxC) * 4) + (star ? 3 : 0));
             const color = star ? "#1e293b" : shades[h % shades.length];
-            return '<span title="' + (star ? "⭐ Besonders schwierig/wichtig · " : "") + escH(t) + (c > 1 ? " · " + c + "× erledigt" : "") + '" style="display:inline-block;white-space:normal;max-width:230px;margin:2px 8px;line-height:1.2;font-size:' + size + 'px;font-weight:' + (star ? 800 : 600) + ';color:' + color + ';">' + (star ? "⭐ " : "") + escH(t) + (c > 1 ? '<span style="font-size:11px;opacity:.6;">×' + c + '</span>' : '') + '</span>';
+            return '<span title="' + (star ? "⭐ Besonders schwierig/wichtig · " : "") + escH(t) + (c > 1 ? " · " + c + "× erledigt" : "") + '" style="display:inline-block;white-space:normal;max-width:200px;margin:2px 7px;line-height:1.2;font-size:' + size + 'px;font-weight:' + (star ? 800 : 600) + ';color:' + color + ';">' + (star ? "⭐ " : "") + escH(t) + (c > 1 ? '<span style="font-size:10px;opacity:.6;">×' + c + '</span>' : '') + '</span>';
           };
+          wrap.style.display = "grid";
+          wrap.style.gridTemplateColumns = "repeat(auto-fit,minmax(300px,1fr))";   // Monate nebeneinander
+          wrap.style.gap = "10px";
           wrap.innerHTML = rows.map((r, ri) => {
             const monat = String(r["Monat"] || "");
             const lines = String(r["Erledigt"] || "").split("\n").map(x => x.trim()).filter(Boolean)
@@ -1431,14 +1428,14 @@
             });
             const entries = Object.entries(counts);
             const maxC = Math.max(1, ...entries.map(x => x[1]));
-            const mixed = seededShuffle(entries, hashOf(monat) + 7);   // zufaellige, aber pro Monat stabile Auswahl
+            const mixed = seededShuffle(entries, hashOf(monat) + 7);
             const visible = mixed.slice(0, 8);
             const hidden = mixed.slice(8);
-            return '<div class="panel" style="margin:0 0 10px;"><div style="font-weight:700;font-size:14px;margin-bottom:4px;">🗓️ ' + escH(monthTitle(monat)) + ' · ' + lines.length + ' erledigt</div>' +
-              '<div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;padding:4px 2px;line-height:1.3;">' + visible.map(x => wordHtml(x, maxC)).join("") + '</div>' +
+            return '<div class="panel" style="margin:0;padding:10px;"><div style="font-weight:700;font-size:13px;margin-bottom:4px;">🗓️ ' + escH(monthTitle(monat)) + ' · ' + lines.length + ' erledigt</div>' +
+              '<div style="display:flex;flex-wrap:wrap;align-items:center;padding:2px 0;line-height:1.25;">' + visible.map(x => wordHtml(x, maxC)).join("") + '</div>' +
               (hidden.length
-                ? '<div style="text-align:center;margin:4px 0;"><button class="dcMore ghost" data-ri="' + ri + '" style="border:1px solid #e7e5e4;border-radius:10px;padding:6px 14px;background:#fff;cursor:pointer;font-size:13px;color:#78716c;">＋ ' + hidden.length + ' weitere anzeigen</button></div>' +
-                  '<div id="dcMore_' + ri + '" style="display:none;border-top:1px dashed #e7e5e4;margin-top:8px;padding-top:4px;"><div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;padding:4px 2px;line-height:1.3;">' + hidden.map(x => wordHtml(x, maxC)).join("") + '</div></div>'
+                ? '<div style="text-align:center;margin:3px 0 0;"><button class="dcMore ghost" data-ri="' + ri + '" style="border:1px solid #e7e5e4;border-radius:8px;padding:3px 10px;background:#fff;cursor:pointer;font-size:11px;color:#78716c;">＋ ' + hidden.length + ' weitere</button></div>' +
+                  '<div id="dcMore_' + ri + '" style="display:none;border-top:1px dashed #e7e5e4;margin-top:6px;padding-top:2px;"><div style="display:flex;flex-wrap:wrap;align-items:center;padding:2px 0;line-height:1.25;">' + hidden.map(x => wordHtml(x, maxC)).join("") + '</div></div>'
                 : "") +
               '</div>';
           }).join("");
@@ -1448,7 +1445,7 @@
             const open = box.style.display !== "none";
             box.style.display = open ? "none" : "";
             const n = b.textContent.match(/\d+/);
-            b.textContent = open ? "＋ " + (n ? n[0] : "") + " weitere anzeigen" : "− wieder einklappen";
+            b.textContent = open ? "＋ " + (n ? n[0] : "") + " weitere" : "− einklappen";
           });
         } catch (e) {
           wrap.innerHTML = '<div style="text-align:center;color:#dc2626;">Konnte das Erledigt-Log nicht laden: ' + escH(String(e.message || e)) + '</div>';
