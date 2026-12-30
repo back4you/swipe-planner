@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.106</div>
+    <div class="ver">Swipe-Planner · Version 2.107</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -435,6 +435,8 @@
         } catch (e) {}
       }
       // 2.100 (APP-64): Sternchen-Abfrage beim Archivieren – welche Aufgabe war besonders schwierig/wichtig?
+      // 2.107 (APP-64): Archiv-Rueckblick – zwei Fragen pro Aufgabe:
+      // ⭐ was war besonders schwierig/wichtig? | 🙈 was moechte ich NICHT feiern (aus Erledigt-Log entfernen)?
       async function starLogLines(rows) {
         try {
           const doneRows = rows.filter(r => isDoneVal(r[F().done]));
@@ -442,27 +444,53 @@
           const picks = await new Promise(resolve => {
             const ov = document.createElement("div");
             ov.className = "dlg-ov";
-            ov.innerHTML = '<div class="dlg" style="max-height:75vh;overflow:auto;"><h3>🏆 Was war besonders schwierig oder wichtig?</h3>' +
-              '<p style="font-size:13px;color:#78716c;margin:4px 0 10px;">Tippe Aufgaben an, um Sternchen zu verteilen (erneutes Tippen entfernt). Danach unten weiter.</p>' +
-              doneRows.map((r, i) => { const t = fmt(r[F().title]) || "(ohne Namen)"; return '<div data-i="' + i + '" class="starRow" style="display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid #e7e5e4;border-radius:10px;margin:6px 0;cursor:pointer;background:#fff;"><span class="starMark" style="font-size:19px;color:#d6d3d1;">☆</span><span style="font-size:14px;">' + escH(t) + '</span></div>'; }).join("") +
-              '<div class="rowbtn"><button class="primary" id="starOk">Weiter →</button></div></div>';
+            ov.innerHTML = '<div class="dlg" style="max-height:75vh;overflow:auto;"><h3>🏆 Archiv-Rückblick</h3>' +
+              '<p style="font-size:13px;color:#78716c;margin:4px 0 10px;">Zwei Fragen: <b>Was war besonders schwierig oder wichtig?</b> (⭐) – und: <b>Was möchtest du nicht nochmal feiern, sondern nur archivieren?</b> (🙈 verschwindet aus dem Erledigt-Log und der Übersicht). Einfach zutippen, dann weiter.</p>' +
+              doneRows.map((r, i) => { const t = fmt(r[F().title]) || "(ohne Namen)"; return '<div data-i="' + i + '" class="srRow" style="display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #e7e5e4;border-radius:10px;margin:5px 0;cursor:default;background:#fff;">' +
+                '<span style="font-size:13px;flex:1;overflow:hidden;text-overflow:ellipsis;">' + escH(t) + '</span>' +
+                '<button class="srStar" style="border:1px solid #e7e5e4;border-radius:8px;padding:4px 9px;background:#fff;cursor:pointer;font-size:12px;color:#a8a29e;">⭐ Stern</button>' +
+                '<button class="srHide" style="border:1px solid #e7e5e4;border-radius:8px;padding:4px 9px;background:#fff;cursor:pointer;font-size:12px;color:#a8a29e;">🙈 Nicht feiern</button>' +
+                '</div>'; }).join("") +
+              '<div class="rowbtn"><button class="primary" id="srOk">Weiter →</button></div></div>';
             document.body.appendChild(ov);
-            const sel = new Set();
-            ov.querySelectorAll(".starRow").forEach(el => el.onclick = () => {
-              const i = Number(el.dataset.i); const mk = el.querySelector(".starMark");
-              if (sel.has(i)) { sel.delete(i); mk.textContent = "☆"; mk.style.color = "#d6d3d1"; }
-              else { sel.add(i); mk.textContent = "⭐"; mk.style.color = "#f59e0b"; }
+            const stars = new Set(); const hides = new Set();
+            ov.querySelectorAll(".srRow").forEach(rowEl => {
+              const i = Number(rowEl.dataset.i);
+              const bS = rowEl.querySelector(".srStar"); const bH = rowEl.querySelector(".srHide");
+              bS.onclick = () => {
+                if (stars.has(i)) { stars.delete(i); bS.style.background = "#fff"; bS.style.color = "#a8a29e"; }
+                else { stars.add(i); bS.style.background = "#fef3c7"; bS.style.color = "#b45309"; }
+              };
+              bH.onclick = () => {
+                if (hides.has(i)) { hides.delete(i); bH.style.background = "#fff"; bH.style.color = "#a8a29e"; }
+                else { hides.add(i); bH.style.background = "#fee2e2"; bH.style.color = "#b91c1c"; }
+              };
             });
-            ov.querySelector("#starOk").onclick = () => { ov.remove(); resolve(new Set(doneRows.filter((r, i) => sel.has(i)))); };
+            ov.querySelector("#srOk").onclick = () => {
+              ov.remove();
+              resolve({ stars: new Set(doneRows.filter((r, i) => stars.has(i))), hides: new Set(doneRows.filter((r, i) => hides.has(i))) });
+            };
           });
-          if (!picks.size) return;
           const tid = await erledigtLogTableId();
-          if (!tid) return;
+          if (!tid || (!picks.stars.size && !picks.hides.size)) return;
           const data = await api("GET", "/api/database/rows/table/" + tid + "/?user_field_names=true&size=200");
           const byMonth = {};
           (data.results || []).forEach(r => { byMonth[String(r["Monat"] || "")] = r; });
-          for (const r of picks) {
-            const title = fmt(r[F().title]) || "(ohne Namen)";
+          const nameOf = l => { const m = String(l).trim().match(/^\d{1,2}\.\d{1,2}\.\s*[–\-]\s*(.*)$/); return (m ? m[1] : String(l).trim()); };
+          const titleOf = r => fmt(r[F().title]) || "(ohne Namen)";
+          // 🙈 Nicht feiern: Zeile(n) aus dem Log entfernen
+          for (const r of picks.hides) {
+            const title = titleOf(r);
+            for (const mon of Object.keys(byMonth)) {
+              const rowL = byMonth[mon];
+              const linesL = String(rowL["Erledigt"] || "").split("\n");
+              const kept = linesL.filter(l => !l.trim() || nameOf(l).replace(/^\*/, "").trim() !== title);
+              if (kept.length !== linesL.length) { try { await api("PATCH", "/api/database/rows/table/" + tid + "/" + rowL.id + "/?user_field_names=true", { "Erledigt": kept.join("\n") }); } catch (e) {} }
+            }
+          }
+          // ⭐ Stern: Log-Zeile mit * versehen
+          for (const r of picks.stars) {
+            const title = titleOf(r);
             const dd = r[F().donedate] ? String(r[F().donedate]).slice(0, 10) : null;
             const months = Object.keys(byMonth).sort((a, b) => (dd && a === dd.slice(0, 7) ? -1 : 0) - (dd && b === dd.slice(0, 7) ? -1 : 0));
             for (const mon of months) {
@@ -471,12 +499,11 @@
               let changed = false;
               const newLines = linesL.map(l => {
                 if (changed || !l.trim()) return l;
-                let name = l.trim();
-                const m = name.match(/^\d{1,2}\.\d{1,2}\.\s*[–\-]\s*(.*)$/);
-                if (m) name = m[1];
-                if (name.startsWith("*")) return l;
-                if (name === title) { changed = true; return l.trim().replace(/^(\d{1,2}\.\d{1,2}\.\s*[–\-]\s*)?(.*)$/, "$1*$2"); }
-                return l;
+                if (nameOf(l).replace(/^\*/, "").trim() !== title) return l;
+                const m = l.trim().match(/^(\d{1,2}\.\d{1,2}\.\s*[–\-]\s*)?(.*)$/);
+                if (m && m[2].startsWith("*")) return l;
+                changed = true;
+                return (m ? m[1] : "") + "*" + (m ? m[2] : l.trim());
               });
               if (changed) { try { await api("PATCH", "/api/database/rows/table/" + tid + "/" + rowL.id + "/?user_field_names=true", { "Erledigt": newLines.join("\n") }); } catch (e) {} break; }
             }
@@ -1353,8 +1380,8 @@
       // ---------- Schon geschafft: Erledigt-Log pro Monat (APP-64, 2.106) ----------
       async function renderDoneCloud() {
         stepsEl.style.display = "none";
-        app.innerHTML = `<div class="panel" style="max-width:none;"><h2>🏆 Schon geschafft</h2>
-          <div style="color:#78716c;font-size:13px;margin:6px 0 14px;">Zufällige Auswahl deiner erledigten Aufgaben pro Monat – ⭐ dunkel = besonders schwierig oder wichtig. Rest jederzeit einklappen/aufklappen.</div>
+        app.innerHTML = `<div class="panel"><h2 style="font-size:18px;">🏆 Schon geschafft</h2>
+          <div style="color:#78716c;font-size:12px;margin:4px 0 10px;">Zufällige Auswahl pro Monat – ⭐ dunkel = besonders schwierig oder wichtig.</div>
           <div id="dcWrap"><div style="text-align:center;color:#78716c;">Lade Erledigt-Log …</div></div>
           <div style="margin-top:16px;"><button class="primary" id="dcBack">← Zurück zur Übersicht</button></div>
         </div>`;
@@ -1386,9 +1413,9 @@
             const star = key.startsWith("*");
             const t = star ? key.slice(1) : key;
             const h = hashOf(t);
-            const size = Math.min(30, 13 + Math.round((c / maxC) * 14) + (star ? 5 : 0));
+            const size = Math.min(20, 12 + Math.round((c / maxC) * 6) + (star ? 3 : 0));
             const color = star ? "#1e293b" : shades[h % shades.length];
-            return '<span title="' + (star ? "⭐ Besonders schwierig/wichtig · " : "") + escH(t) + (c > 1 ? " · " + c + "× erledigt" : "") + '" style="display:inline-block;white-space:normal;max-width:260px;margin:5px 10px;line-height:1.25;font-size:' + size + 'px;font-weight:' + (star ? 800 : 600) + ';color:' + color + ';">' + (star ? "⭐ " : "") + escH(t) + (c > 1 ? '<span style="font-size:11px;opacity:.6;">×' + c + '</span>' : '') + '</span>';
+            return '<span title="' + (star ? "⭐ Besonders schwierig/wichtig · " : "") + escH(t) + (c > 1 ? " · " + c + "× erledigt" : "") + '" style="display:inline-block;white-space:normal;max-width:230px;margin:2px 8px;line-height:1.2;font-size:' + size + 'px;font-weight:' + (star ? 800 : 600) + ';color:' + color + ';">' + (star ? "⭐ " : "") + escH(t) + (c > 1 ? '<span style="font-size:11px;opacity:.6;">×' + c + '</span>' : '') + '</span>';
           };
           wrap.innerHTML = rows.map((r, ri) => {
             const monat = String(r["Monat"] || "");
@@ -1407,7 +1434,7 @@
             const mixed = seededShuffle(entries, hashOf(monat) + 7);   // zufaellige, aber pro Monat stabile Auswahl
             const visible = mixed.slice(0, 8);
             const hidden = mixed.slice(8);
-            return '<div class="panel" style="max-width:none;margin:0 0 14px;"><div style="font-weight:700;margin-bottom:6px;">🗓️ ' + escH(monthTitle(monat)) + ' · ' + lines.length + ' erledigt</div>' +
+            return '<div class="panel" style="margin:0 0 10px;"><div style="font-weight:700;font-size:14px;margin-bottom:4px;">🗓️ ' + escH(monthTitle(monat)) + ' · ' + lines.length + ' erledigt</div>' +
               '<div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;padding:4px 2px;line-height:1.3;">' + visible.map(x => wordHtml(x, maxC)).join("") + '</div>' +
               (hidden.length
                 ? '<div style="text-align:center;margin:4px 0;"><button class="dcMore ghost" data-ri="' + ri + '" style="border:1px solid #e7e5e4;border-radius:10px;padding:6px 14px;background:#fff;cursor:pointer;font-size:13px;color:#78716c;">＋ ' + hidden.length + ' weitere anzeigen</button></div>' +
