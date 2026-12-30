@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.103</div>
+    <div class="ver">Swipe-Planner · Version 2.104</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -1348,10 +1348,11 @@
       }
 
             // ---------- Schon geschafft: Erledigt-Log als Wortwolke pro Monat (APP-64, 2.98) ----------
+      // ---------- Schon geschafft: Erledigt-Log als Wortwolke pro Monat (APP-64, 2.104) ----------
       async function renderDoneCloud() {
         stepsEl.style.display = "none";
-        app.innerHTML = `<div class="panel"><h2>🏆 Schon geschafft</h2>
-          <div style="color:#78716c;font-size:13px;margin:6px 0 14px;">Deine erledigten Aufgaben als Wortwolke – ein Monat pro Karte, öfter geschaffte Dinge größer.</div>
+        app.innerHTML = `<div class="panel" style="max-width:none;"><h2>🏆 Schon geschafft</h2>
+          <div style="color:#78716c;font-size:13px;margin:6px 0 14px;">Deine erledigten Aufgaben als Wortwolke – ein Monat pro Karte, öfter geschaffte Dinge größer, ⭐ = besonders schwierig oder wichtig.</div>
           <div id="dcWrap"><div style="text-align:center;color:#78716c;">Lade Erledigt-Log …</div></div>
           <div style="margin-top:16px;"><button class="primary" id="dcBack">← Zurück zur Übersicht</button></div>
         </div>`;
@@ -1363,30 +1364,35 @@
           const data = await api("GET", "/api/database/rows/table/" + tid + "/?user_field_names=true&size=200");
           const rows = (data.results || []).slice().sort((a, b) => String(b["Monat"] || "").localeCompare(String(a["Monat"] || "")));
           if (!rows.length) { wrap.innerHTML = '<div style="text-align:center;color:#78716c;">Noch keine Einträge – ab der nächsten erledigten Aufgabe füllt sich das Log.</div>'; return; }
+          const palette = ["#334155", "#0f766e", "#57534e"];   // ruhig: dunkles Blaugrau, Petrol, Warmgrau
+          const hashOf = t => Array.from(String(t)).reduce((a, ch) => a + ch.charCodeAt(0), 0);
           wrap.innerHTML = rows.map(r => {
             const monat = String(r["Monat"] || "Ohne Monat");
             const lines = String(r["Erledigt"] || "").split("\n").map(s => s.trim()).filter(Boolean)
               .map(s => s.replace(/^\d{1,2}\.\d{1,2}\.\s*[–\-]\s*/, ""));
             const counts = {};
-            lines.forEach(t0 => {   // 2.99: fuehrendes * = besonders schwierig/wichtig -> in der Wolke groesser
+            lines.forEach(t0 => {
               const star = t0.startsWith("*");
               const t = (star ? t0.slice(1) : t0).trim();
               if (!t) return;
               const key = (star ? "*" : "") + t;
               counts[key] = (counts[key] || 0) + 1;
             });
-            const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-            const maxC = Math.max(1, ...entries.map(e => e[1]));
-            const colors = ["#0d9488", "#0891b2", "#7c3aed", "#db2777", "#ea580c", "#65a30d"];
-            const words = entries.map(([key, c], i) => {
-              const star = key.startsWith("*");
-              const t = star ? key.slice(1) : key;
-              const size = 14 + Math.round((c / maxC) * 18) + (star ? 9 : 0);
-              const color = colors[i % colors.length];
-              return '<span title="' + (star ? "⭐ Besonders schwierig/wichtig · " : "") + escH(t) + (c > 1 ? " · " + c + "× erledigt" : "") + '" style="display:inline-block;margin:5px 9px;font-size:' + size + 'px;font-weight:600;color:' + color + ';">' + (star ? "⭐ " : "") + escH(t) + (c > 1 ? ' <span style="font-size:11px;color:#a8a29e;">×' + c + '</span>' : '') + '</span>';
-            }).join("");
-            return '<div class="panel" style="margin:0 0 14px;"><div style="font-weight:700;margin-bottom:8px;">🗓️ ' + escH(monat) + ' · ' + lines.length + ' erledigt</div>' +
-              '<div style="line-height:1.9;display:flex;flex-wrap:wrap;align-items:center;">' + words + '</div></div>';
+            const entries = Object.entries(counts);
+            const maxC = Math.max(1, ...entries.map(x => x[1]));
+            const words = entries
+              .slice().sort((a, b) => (hashOf(a[0]) % 97) - (hashOf(b[0]) % 97))   // durcheinander statt sortiert
+              .map(([key, c]) => {
+                const star = key.startsWith("*");
+                const t = star ? key.slice(1) : key;
+                const h = hashOf(t);
+                const size = Math.min(46, 15 + Math.round((c / maxC) * 22) + (star ? 8 : 0));
+                const vert = h % 3 === 0;   // ca. ein Drittel vertikal, wie klassische Wortwolken
+                const color = palette[h % palette.length];
+                return '<span title="' + (star ? "⭐ Besonders schwierig/wichtig · " : "") + escH(t) + (c > 1 ? " · " + c + "× erledigt" : "") + '" style="display:inline-block;margin:2px 8px;line-height:1.05;font-size:' + size + 'px;font-weight:700;color:' + color + ';' + (vert ? "writing-mode:vertical-rl;" : "") + '">' + (star ? "⭐ " : "") + escH(t) + (c > 1 ? '<span style="font-size:11px;opacity:.55;">×' + c + '</span>' : '') + '</span>';
+              }).join("");
+            return '<div class="panel" style="max-width:none;margin:0 0 14px;"><div style="font-weight:700;margin-bottom:6px;">🗓️ ' + escH(monat) + ' · ' + lines.length + ' erledigt</div>' +
+              '<div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:0 14px;padding:8px 4px;line-height:1.1;">' + words + '</div></div>';
           }).join("");
         } catch (e) {
           wrap.innerHTML = '<div style="text-align:center;color:#dc2626;">Konnte das Erledigt-Log nicht laden: ' + escH(String(e.message || e)) + '</div>';
