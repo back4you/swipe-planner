@@ -285,7 +285,7 @@
     <div id="app"></div>
     <div id="printArea"></div>
     <div class="homebar" id="homebar"><button id="btnHome" title="Zur Startseite">🏠</button></div>
-    <div class="ver">Swipe-Planner · Version 2.99</div>
+    <div class="ver">Swipe-Planner · Version 2.100</div>
 
     <script>
       // ---------- Konfiguration ----------
@@ -415,15 +415,9 @@
           if (!tid) return;
           const row = [].concat(st.rows || [], st.masterRows || [], st.printRows || []).find(r => r.id === id);
           const title = row ? (fmt(row[F().title]) || "(ohne Namen)") : ("Aufgabe " + id);
-          // 2.99 (APP-64): Sternchen-Option – war das besonders schwierig oder wichtig?
-          const star = await new Promise(resolve => {
-            try {
-              askDialog({ title: "🏆 Besonders geschafft?", text: "\"" + (title || "Aufgabe") + "\" – war das besonders schwierig oder wichtig für dich?", options: [{ t: "⭐ Ja, mit Sternchen", v: true }, { t: "Nein, ganz normal", ghost: true, v: false }], done: resolve });
-            } catch (e) { resolve(false); }
-          });
           const now = new Date();
           const month = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
-          const dayLine = String(now.getDate()).padStart(2, "0") + "." + String(now.getMonth() + 1).padStart(2, "0") + ". – " + (star ? "*" : "") + title;
+          const dayLine = String(now.getDate()).padStart(2, "0") + "." + String(now.getMonth() + 1).padStart(2, "0") + ". – " + title;
           const data = await api("GET", "/api/database/rows/table/" + tid + "/?user_field_names=true&size=200");
           const existing = (data.results || []).find(r => String(r["Monat"] || "").trim() === month);
           if (existing) {
@@ -434,7 +428,48 @@
           }
         } catch (e) {}
       }
-      const patchRowDoneAware = (id, body) => {
+      // 2.100 (APP-64): Sternchen-Abfrage beim Archivieren – welche Aufgabe war besonders schwierig/wichtig?
+      async function starLogLines(rows) {
+        try {
+          const tid = await erledigtLogTableId();
+          if (!tid) return;
+          const data = await api("GET", "/api/database/rows/table/" + tid + "/?user_field_names=true&size=200");
+          const byMonth = {};
+          (data.results || []).forEach(r => { byMonth[String(r["Monat"] || "")] = r; });
+          for (const r of rows) {
+            if (!isDoneVal(r[F().done])) continue;   // nur echte Erledigte, nicht "Nicht mehr relevant"
+            const title = fmt(r[F().title]) || "(ohne Namen)";
+            let star = false;
+            try {
+              star = await new Promise(resolve => askDialog({
+                title: "🏆 Besonders geschafft?",
+                text: "\"" + title + "\" – war das besonders schwierig oder wichtig für dich?",
+                buttons: [{ t: "⭐ Ja, Sternchen", v: true }, { t: "Nein, normal", v: false }],
+                done: resolve
+              }));
+            } catch (e) { star = false; }
+            if (!star) continue;
+            const dd = r[F().donedate] ? String(r[F().donedate]).slice(0, 10) : null;
+            const months = Object.keys(byMonth).sort((a, b) => (dd && a === dd.slice(0, 7) ? -1 : 0) - (dd && b === dd.slice(0, 7) ? -1 : 0));
+            for (const mon of months) {
+              const rowL = byMonth[mon];
+              const linesL = String(rowL["Erledigt"] || "").split("\n");
+              let changed = false;
+              const newLines = linesL.map(l => {
+                if (changed || !l.trim()) return l;
+                let name = l.trim();
+                const m = name.match(/^\d{1,2}\.\d{1,2}\.\s*[–\-]\s*(.*)$/);
+                if (m) name = m[1];
+                if (name.startsWith("*")) return l;
+                if (name === title) { changed = true; return l.trim().replace(/^(\d{1,2}\.\d{1,2}\.\s*[–\-]\s*)?(.*)$/, "$1*$2"); }
+                return l;
+              });
+              if (changed) { try { await api("PATCH", "/api/database/rows/table/" + tid + "/" + rowL.id + "/?user_field_names=true", { "Erledigt": newLines.join("\n") }); } catch (e) {} break; }
+            }
+          }
+        } catch (e) {}
+      }
+            const patchRowDoneAware = (id, body) => {
         const p = patchRow(id, body);
         if (body && body[F().done] === true) { p.then(() => logDoneTask(id)).catch(() => {}); }
         return p;
@@ -2446,7 +2481,12 @@
             title: rows.length + " Aufgabe(n) archivieren?",
             text: "Zuerst wird eine CSV mit allen Daten heruntergeladen. Erst danach entscheidest du im nächsten Dialog, ob wirklich gelöscht wird." + (wegN ? "\n\n🛡️ " + wegN + " Weg-Damit-Aufgabe(n) werden NICHT gelöscht (Türchen-Schutz)." : ""),
             buttons: [{ t: "\u2b07\ufe0f CSV laden & weiter", primary: true, v: true }, { t: "Abbrechen", v: false }],
-            done: v => { if (v) archExport(rows, btn, errEl, resetBtn); else resetBtn(); }
+            done: async v => {
+              if (!v) { resetBtn(); return; }
+              btn.textContent = "Sternchen-Runde …";
+              try { await starLogLines(rows); } catch (e) {}   // 2.100 (APP-64): pro erledigter Aufgabe fragen, ob besonders schwierig/wichtig
+              archExport(rows, btn, errEl, resetBtn);
+            }
           });
         }
         async function archExport(rows, btn, errEl, resetBtn) {
